@@ -14,9 +14,7 @@ from subcast import background, cli, config, player
 from subcast.media import Ranged
 from subcast.sources import Captions, Media, rte
 
-PUBLISHED = (
-    Captions(language="en", url="https://example.test/en.vtt"),
-)
+PUBLISHED = (Captions(language="en", url="https://example.test/en.vtt"),)
 
 PREPARED = cli.Prepared(
     srt_path=Path("/tmp/example.srt"),
@@ -395,9 +393,7 @@ def test_the_audio_a_transcript_is_made_from_is_fetched_once(
     monkeypatch.setattr(
         cli,
         "acquire",
-        lambda media, stem: (
-            fetched.append(media.key) or Path("/tmp/audio.mp3")
-        ),
+        lambda media, stem: fetched.append(media.key) or Path("/tmp/audio.mp3"),
     )
 
     item = media()
@@ -415,11 +411,14 @@ def test_the_audio_a_transcript_is_made_from_is_fetched_once(
         Path("/tmp/saved.mp3"),
     ) == Path("/tmp/saved.mp3")
 
-    assert cli.captions_audio(
-        media(PUBLISHED),
-        args(),
-        None,
-    ) is None
+    assert (
+        cli.captions_audio(
+            media(PUBLISHED),
+            args(),
+            None,
+        )
+        is None
+    )
 
     monkeypatch.setattr(cli, "has_transcript", lambda media: True)
 
@@ -466,17 +465,19 @@ def test_a_captioned_episode_plays_the_audio_it_transcribed(
     )
 
     item = rte.SOURCE.episodes(
-        "https://www.rte.ie/radio/radio1/example-show/"
-        f"episodes/{key}/"
+        f"https://www.rte.ie/radio/radio1/example-show/episodes/{key}/"
     )[0]
 
-    assert cli.play_item(
-        rte.SOURCE,
-        item,
-        replace(item, duration=3593.0),
-        args(),
-        cli.PendingSubtitles.finished(PREPARED),
-    ) == 0
+    assert (
+        cli.play_item(
+            rte.SOURCE,
+            item,
+            replace(item, duration=3593.0),
+            args(),
+            cli.PendingSubtitles.finished(PREPARED),
+        )
+        == 0
+    )
 
     assert played == [str(audio)]
 
@@ -505,8 +506,7 @@ def test_an_episode_nobody_captions_is_streamed(monkeypatch, tmp_path):
     )
 
     item = rte.SOURCE.episodes(
-        "https://www.rte.ie/radio/radio1/example-show/"
-        f"episodes/{key}/"
+        f"https://www.rte.ie/radio/radio1/example-show/episodes/{key}/"
     )[0]
 
     media = replace(
@@ -515,13 +515,16 @@ def test_an_episode_nobody_captions_is_streamed(monkeypatch, tmp_path):
         duration=3593.0,
     )
 
-    assert cli.play_item(
-        rte.SOURCE,
-        item,
-        media,
-        args(),
-        None,
-    ) == 0
+    assert (
+        cli.play_item(
+            rte.SOURCE,
+            item,
+            media,
+            args(),
+            None,
+        )
+        == 0
+    )
 
     assert played == ["https://example.test/audio.mp3"]
 
@@ -584,9 +587,7 @@ def test_the_window_is_told_what_the_controller_does(
     monkeypatch.setattr(
         cli,
         "play_with_mpv",
-        lambda url, *rest, **kwargs: pytest.fail(
-            "the terminal has no controller"
-        ),
+        lambda url, *rest, **kwargs: pytest.fail("the terminal has no controller"),
     )
 
     item = media()
@@ -644,10 +645,7 @@ def test_a_broadcast_is_not_cached(capsys):
 
     cli.cache_item(replace(media(), live=True), args())
 
-    assert (
-        "cannot be cached while it airs"
-        in capsys.readouterr().out
-    )
+    assert "cannot be cached while it airs" in capsys.readouterr().out
 
 
 def test_the_player_is_given_a_key_that_caches_the_item(
@@ -718,10 +716,7 @@ def test_the_cache_key_queues_the_item_and_says_what_became_of_it(
 
     cli.cache_ask(caching, item, args())
 
-    assert (
-        "This item is being cached already."
-        in capsys.readouterr().out
-    )
+    assert "This item is being cached already." in capsys.readouterr().out
 
     release.set()
 
@@ -1083,6 +1078,148 @@ def test_a_listing_is_played_item_after_item(monkeypatch, tmp_path: Path):
     ]
 
 
+@pytest.mark.parametrize("interrupt", ["raise", 4, 130])
+def test_ctrl_c_during_playback_returns_to_the_episode_list(
+    interrupt,
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    Ctrl-C in an episode stops playback and puts the same feed's episodes
+    back up, so another pick can be played without reopening the feed.
+    """
+
+    in_config_dir(monkeypatch, tmp_path)
+    in_cache(monkeypatch, tmp_path)
+
+    first = replace(media(), key="one", title="The first")
+    second = replace(media(), key="two", title="The second")
+    shown: list[list[str]] = []
+    played: list[str] = []
+
+    monkeypatch.setattr(
+        cli,
+        "resolve_target",
+        lambda args: cli.Target(Source(), "rhs", "rhs"),
+    )
+    monkeypatch.setattr(
+        cli,
+        "menu_entries",
+        lambda source, url, args: ([first, second], None),
+    )
+
+    def choose(items, again):
+        shown.append([item.key for item in items])
+        return [(first, False) if len(shown) == 1 else (second, False)]
+
+    monkeypatch.setattr(cli.picker, "choose", choose)
+    monkeypatch.setattr(cli, "resolve_item", lambda source, item: item)
+    monkeypatch.setattr(cli, "wants_subtitles", lambda item, args: False)
+    monkeypatch.setattr(cli, "saved_positions", lambda item, args: None)
+    monkeypatch.setattr(cli, "chapters_for", lambda item: None)
+
+    def play(source, item, media_item, args, subtitles, caching=None):
+        played.append(item.key)
+        if item.key == "one":
+            if interrupt == "raise":
+                raise KeyboardInterrupt
+            return interrupt
+        return 0
+
+    monkeypatch.setattr(cli, "play_item", play)
+
+    assert cli.run_once(cli.parse_args(["--feed", "rhs"])) == 0
+    assert shown == [["one", "two"], ["one", "two"]]
+    assert played == ["one", "two"]
+
+
+def test_a_second_interrupt_at_the_episode_list_leaves_the_feed(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    The next Ctrl-C is the listing's own: it leaves the feed instead of
+    putting the same menu up again, which is how the shell returns to the
+    feed list.
+    """
+
+    in_config_dir(monkeypatch, tmp_path)
+    in_cache(monkeypatch, tmp_path)
+
+    item = replace(media(), key="one", title="The first")
+    asked = 0
+
+    monkeypatch.setattr(
+        cli,
+        "resolve_target",
+        lambda args: cli.Target(Source(), "rhs", "rhs"),
+    )
+    monkeypatch.setattr(
+        cli,
+        "menu_entries",
+        lambda source, url, args: ([item], None),
+    )
+
+    def choose(items, again):
+        nonlocal asked
+        asked += 1
+        if asked > 1:
+            raise KeyboardInterrupt
+        return [(item, False)]
+
+    monkeypatch.setattr(cli.picker, "choose", choose)
+    monkeypatch.setattr(cli, "resolve_item", lambda source, chosen: chosen)
+    monkeypatch.setattr(cli, "wants_subtitles", lambda media_item, args: False)
+    monkeypatch.setattr(cli, "saved_positions", lambda media_item, args: None)
+    monkeypatch.setattr(cli, "chapters_for", lambda media_item: None)
+    monkeypatch.setattr(
+        cli,
+        "play_item",
+        lambda *arguments, **keywords: 130,
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        cli.run_once(cli.parse_args(["--feed", "rhs"]))
+
+
+def test_an_interrupt_outside_a_menu_stops_the_run(
+    monkeypatch,
+    tmp_path: Path,
+    capsys,
+):
+    """
+    With no listing to go back to, Ctrl-C still ends the run as before.
+    """
+
+    in_config_dir(monkeypatch, tmp_path)
+    in_cache(monkeypatch, tmp_path)
+
+    item = replace(media(), key="one", title="The first")
+
+    monkeypatch.setattr(
+        cli,
+        "resolve_target",
+        lambda args: cli.Target(Source(), "one", "one"),
+    )
+    monkeypatch.setattr(
+        cli,
+        "menu_entries",
+        lambda source, url, args: ([item], None),
+    )
+    monkeypatch.setattr(cli, "resolve_item", lambda source, chosen: chosen)
+    monkeypatch.setattr(cli, "wants_subtitles", lambda media_item, args: False)
+    monkeypatch.setattr(cli, "saved_positions", lambda media_item, args: None)
+    monkeypatch.setattr(cli, "chapters_for", lambda media_item: None)
+    monkeypatch.setattr(
+        cli,
+        "play_item",
+        lambda *arguments, **keywords: 130,
+    )
+
+    assert cli.main(["https://example.test/one"]) == 130
+    assert "Interrupted." in capsys.readouterr().out
+
+
 def test_the_fetch_says_what_it_is_fetching(
     monkeypatch,
     tmp_path: Path,
@@ -1102,10 +1239,7 @@ def test_the_fetch_says_what_it_is_fetching(
 
     cli.captions_audio(media(), args(subs=True), None)
 
-    assert (
-        "Fetching the audio to transcribe: 5:00."
-        in capsys.readouterr().out
-    )
+    assert "Fetching the audio to transcribe: 5:00." in capsys.readouterr().out
 
 
 def test_a_stable_stream_is_heard_while_it_plays(
@@ -1246,10 +1380,13 @@ def test_captions_heard_from_the_stream_play_the_stream(
         "auto",
     )
 
-    assert cli.playback_url(
-        item,
-        cli.PendingSubtitles.finished(hearing),
-    ) == "https://example.test/one.mp3"
+    assert (
+        cli.playback_url(
+            item,
+            cli.PendingSubtitles.finished(hearing),
+        )
+        == "https://example.test/one.mp3"
+    )
 
 
 def test_an_item_must_be_resolved_and_heard_from_the_same_audio(
@@ -1490,10 +1627,13 @@ def test_starting_over_forgets_the_position_for_this_run(
 
     player.Positions(tmp_path / "abc").update(754.0, 3600.0)
 
-    assert cli.saved_positions(
-        media(),
-        args(resume=False),
-    ).start == 0.0
+    assert (
+        cli.saved_positions(
+            media(),
+            args(resume=False),
+        ).start
+        == 0.0
+    )
 
 
 def test_a_stream_of_unknown_length_is_not_remembered(
@@ -1557,15 +1697,11 @@ def test_a_search_asks_youtube_for_as_much_as_the_run_uses():
     assert description == 'search "morning ireland"'
 
     # playback alone needs the top hit, not the whole page
-    _, url, _ = cli.resolve_target(
-        args(search="morning ireland")
-    )
+    _, url, _ = cli.resolve_target(args(search="morning ireland"))
 
     assert url == "ytsearch1:morning ireland"
 
-    _, url, _ = cli.resolve_target(
-        args(search="news", limit=50)
-    )
+    _, url, _ = cli.resolve_target(args(search="news", limit=50))
 
     assert url == "ytsearch50:news"
 
@@ -1660,10 +1796,7 @@ def test_the_feed_list_says_which_source_reads_each_one(
 
     assert "1. c4  youtube  https://www.youtube.com/@Channel4News" in printed
 
-    assert (
-        "2. this-week  rte  https://www.rte.ie/radio/radio1/this-week/"
-        in printed
-    )
+    assert "2. this-week  rte  https://www.rte.ie/radio/radio1/this-week/" in printed
 
 
 def test_a_feed_nothing_reads_is_still_listed(
@@ -1712,8 +1845,8 @@ def test_no_arguments_at_all_is_the_shell():
 def test_an_argument_is_a_run():
     """
     A flag is a request for something, so `subcast --subs` plays the
-    feed a run with no URL opens - which is what a bare run used to do, and what a script
-    that wants it asks for now.
+    feed a run with no URL opens - which is what a bare run used to do, and
+    what a script that wants it asks for now.
     """
 
     assert not cli.opens_shell(["--subs"])
@@ -1779,7 +1912,13 @@ def test_a_broadcast_is_only_captioned_when_asked_for_transcription():
     assert cli.wants_subtitles(live_item, args()) is False
     assert cli.wants_subtitles(live_item, args(subs=True)) is True
     assert cli.wants_subtitles(live_item, args(subs_from="asr")) is True
-    assert cli.wants_subtitles(live_item, args(subs=True, subs_from="published")) is False
+    assert (
+        cli.wants_subtitles(
+            live_item,
+            args(subs=True, subs_from="published"),
+        )
+        is False
+    )
 
 
 def test_a_broadcast_is_prepared_as_a_job_rather_than_a_file(
@@ -1868,7 +2007,9 @@ def test_a_broadcast_is_neither_saved_nor_prepared_without_playback(
     monkeypatch.setattr(
         cli,
         "prepare_item",
-        lambda media, args, saved, playing=False: pytest.fail("prepared a broadcast anyway"),
+        lambda media, args, saved, playing=False: pytest.fail(
+            "prepared a broadcast anyway"
+        ),
     )
     monkeypatch.setattr(
         cli,
@@ -1881,11 +2022,9 @@ def test_a_broadcast_is_neither_saved_nor_prepared_without_playback(
     output = capsys.readouterr().out
 
     if flag == "save":
-
         assert "cannot be saved while it airs" in output
 
     else:
-
         assert "--no-play leaves nothing to do" in output
 
 
@@ -1916,7 +2055,6 @@ def test_a_stop_signal_ends_the_run_but_is_not_ctrl_c(monkeypatch):
     }
 
     with pytest.raises(cli.Stopped):
-
         installed[cli.signal.SIGTERM](cli.signal.SIGTERM, None)
 
 

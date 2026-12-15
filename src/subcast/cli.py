@@ -6,6 +6,7 @@ import argparse
 import signal
 import sys
 from collections.abc import Callable
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
@@ -42,6 +43,11 @@ from .subtitles import (
 # has to say. Short enough that the lines land while they are worth reading,
 # long enough that waiting costs nothing.
 NOTES_POLL_SECONDS = 0.2
+
+# Player statuses that mean Ctrl-C stopped the playback rather than the item
+# ending or mpv failing: 4 is mpv quitting on a signal, and 130 is what the
+# terminal caption block returns for an interrupt.
+INTERRUPTED_STATUSES = (4, 130)
 
 
 def caption_style(
@@ -81,8 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Give it a URL (YouTube video, playlist or channel, a BBC "
             "Audio page or schedule, a Bloomberg podcast, an Acast "
             "show page, a podcast feed, or an RTÉ Radio 1 programme "
-            "or episode page), or give it no arguments at all and it "
-            "waits for commands (/help lists them)."
+            "or episode page), or give it no arguments at all to open "
+            "the feed browser and command shell."
         )
     )
 
@@ -95,7 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
             "schedule, a Bloomberg podcast series, an Acast show page or "
             "a publisher's page it serves, a podcast feed, or an RTÉ "
             "Radio 1 programme or episode URL. Omit for the feed called "
-            f"{feeds.DEFAULT_NAME!r}; no arguments at all opens the shell."
+            f"{feeds.DEFAULT_NAME!r}; no arguments at all opens the feed browser."
         ),
     )
 
@@ -134,19 +140,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--search",
         metavar="QUERY",
         default="",
-        help=(
-            "Search YouTube, and play or pick from the results instead "
-            "of a URL."
-        ),
+        help=("Search YouTube, and play or pick from the results instead of a URL."),
     )
 
     parser.add_argument(
         "--feeds",
         action="store_true",
-        help=(
-            "List the saved feeds with the source each one is read by, "
-            "then exit."
-        ),
+        help=("List the saved feeds with the source each one is read by, then exit."),
     )
 
     parser.add_argument(
@@ -184,11 +184,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help=(
-            "Print the listing and choose what to play from it - by "
-            "number, a range such as 5-7, 'all', or 'r' to fetch the "
-            "listing again. A 'd' after an entry downloads it into the "
-            "cache with its subtitles instead of playing it. A saved "
-            "--feed is opened this way whether or not this is given."
+            "Open the listing and choose what to play from it. On a "
+            "terminal, move with the arrows or j/k and press Enter; Space "
+            "selects entries and 'd' marks an entry for the cache. With "
+            "non-terminal input, type a number, a range such as 5-7, "
+            "'all', or 'r' to refresh. A saved --feed is opened this way "
+            "whether or not this is given."
         ),
     )
 
@@ -197,9 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
         dest="pick",
         action="store_false",
         default=None,
-        help=(
-            "Play without asking: the newest entry, or --limit of them."
-        ),
+        help=("Play without asking: the newest entry, or --limit of them."),
     )
 
     parser.add_argument(
@@ -247,10 +246,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=1080,
         metavar="HEIGHT",
-        help=(
-            "Maximum video height for streaming and --save "
-            "(default: 1080)."
-        ),
+        help=("Maximum video height for streaming and --save (default: 1080)."),
     )
 
     parser.add_argument(
@@ -304,9 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--whisper-device",
         choices=("auto", "cuda", "cpu"),
         default="auto",
-        help=(
-            "Device used to run Whisper (default: auto)."
-        ),
+        help=("Device used to run Whisper (default: auto)."),
     )
 
     parser.add_argument(
@@ -377,11 +371,9 @@ def browsing(
     """
 
     if args.list:
-
         return True
 
     if args.pick is None:
-
         return bool(args.feed)
 
     return bool(args.pick)
@@ -400,12 +392,7 @@ def fetch_limit(
     """
 
     if browsing(args):
-
-        return (
-            config.list_limit()
-            if args.limit is None
-            else args.limit
-        )
+        return config.list_limit() if args.limit is None else args.limit
 
     return play_limit(args)
 
@@ -433,7 +420,6 @@ def resolve_target(
     """
 
     if args.search:
-
         from .sources import youtube
 
         # As much of the results as this run will use: the top hit when
@@ -448,10 +434,7 @@ def resolve_target(
         )
 
     if args.feed or not args.url:
-
-        feed = feeds.find(
-            args.feed or feeds.DEFAULT_NAME
-        )
+        feed = feeds.find(args.feed or feeds.DEFAULT_NAME)
 
         return Target(
             detect(feed.url),
@@ -489,18 +472,10 @@ def show_feeds() -> int:
     saved = feeds.load()
 
     if not saved:
-
-        print(
-            "    No feeds saved; add one with: "
-            "subcast <url> --add-feed"
-        )
+        print("    No feeds saved; add one with: subcast <url> --add-feed")
 
     for number, feed in enumerate(saved, start=1):
-
-        print(
-            f"  {number:>3}. {feed.name}  "
-            f"{feed_source(feed.url)}  {feed.url}"
-        )
+        print(f"  {number:>3}. {feed.name}  {feed_source(feed.url)}  {feed.url}")
 
     return 0
 
@@ -513,18 +488,14 @@ def remember_feed(
     """
 
     if not args.url:
-
-        raise RuntimeError(
-            "--add-feed needs a URL: subcast <url> --add-feed"
-        )
+        raise RuntimeError("--add-feed needs a URL: subcast <url> --add-feed")
 
     name = args.name or feeds.title_for(args.url)
 
     feeds.add(name, args.url)
 
     print(
-        f"    Feed: {name} ({feed_source(args.url)})\n"
-        f"    {args.url}",
+        f"    Feed: {name} ({feed_source(args.url)})\n    {args.url}",
         flush=True,
     )
 
@@ -569,13 +540,11 @@ def cached_item(
     )
 
     if find is None:
-
         return None
 
     key = find(url)
 
     if not key:
-
         return None
 
     known = meta.read(
@@ -584,7 +553,6 @@ def cached_item(
     )
 
     if known is None or known.stale:
-
         return None
 
     item = Media(
@@ -597,7 +565,6 @@ def cached_item(
     )
 
     if not has_transcript(item):
-
         return None
 
     return item
@@ -623,7 +590,6 @@ def cached_menu(
     )
 
     if find is not None and find(url):
-
         # One video is not a listing: the cache knows it better than a
         # list of one does.
         return None
@@ -634,7 +600,6 @@ def cached_menu(
     )
 
     if known is None or not known.covers(limit or None):
-
         return None
 
     return known.taking(limit or None)
@@ -696,13 +661,11 @@ def menu_entries(
     limit = fetch_limit(args)
 
     if args.list or not browsing(args):
-
         return collect(source, url, limit), None
 
     known = cached_menu(source, url, limit)
 
     if known is None:
-
         items = collect(source, url, limit)
 
         listing.save(
@@ -733,7 +696,6 @@ def collect(
     )
 
     if known is not None:
-
         return [known]
 
     items = source.episodes(
@@ -742,10 +704,8 @@ def collect(
     )
 
     if not items:
-
         raise RuntimeError(
-            f"{source.name} returned nothing for "
-            f"{url or 'the default listing'}"
+            f"{source.name} returned nothing for {url or 'the default listing'}"
         )
 
     return items
@@ -764,9 +724,7 @@ def format_duration(
     if not seconds:
         return ""
 
-    return captionbar.clock(
-        seconds
-    )
+    return captionbar.clock(seconds)
 
 
 def show_listing(
@@ -774,15 +732,10 @@ def show_listing(
     items: list[Media],
 ) -> None:
 
-    print(
-        f"{source.name}: {len(items)} item(s)"
-    )
+    print(f"{source.name}: {len(items)} item(s)")
 
     for index, item in enumerate(items, start=1):
-
-        print(
-            picker.listing_line(index, item)
-        )
+        print(picker.listing_line(index, item))
 
 
 def save_media(
@@ -793,12 +746,9 @@ def save_media(
     Download a media item into its source's directory.
     """
 
-    stem = save_dir(
-        media.source
-    ) / sanitize_filename(media.title)
+    stem = save_dir(media.source) / sanitize_filename(media.title)
 
     if media.stream:
-
         from .sources import youtube
 
         return youtube.media_download(
@@ -834,7 +784,6 @@ def cache_item(
     """
 
     if media.live:
-
         say(
             "    A live broadcast cannot be cached while it airs; "
             "wait for the video of it."
@@ -902,15 +851,12 @@ def cache_notes(
     """
 
     while not caching.done_yet():
-
         for line in caching.take_notes():
-
             say(line)
 
         caching.wait(NOTES_POLL_SECONDS)
 
     for line in caching.take_notes():
-
         say(line)
 
 
@@ -934,14 +880,10 @@ def wants_subtitles(
     """
 
     if media.live:
-
         return making_live_captions(args)
 
     return bool(
-        args.subs
-        or media.captions
-        or args.subs_from == "asr"
-        or has_transcript(media)
+        args.subs or media.captions or args.subs_from == "asr" or has_transcript(media)
     )
 
 
@@ -953,13 +895,9 @@ def making_live_captions(
     """
 
     if args.subs_from == "published":
-
         return False
 
-    return bool(
-        args.subs
-        or args.subs_from == "asr"
-    )
+    return bool(args.subs or args.subs_from == "asr")
 
 
 def resolve_item(
@@ -978,16 +916,11 @@ def resolve_item(
     """
 
     if item.stream and has_transcript(item) and meta.fresh(item):
-
-        say(
-            "    Using the cached transcript; not asking YouTube again."
-        )
+        say("    Using the cached transcript; not asking YouTube again.")
 
         return item
 
-    say(
-        f"    Resolving: {item.url}"
-    )
+    say(f"    Resolving: {item.url}")
 
     return source.resolve(item)
 
@@ -1013,7 +946,6 @@ def prepare_item(
         return None
 
     if media.live:
-
         return live_captions(
             media,
             args,
@@ -1026,7 +958,6 @@ def prepare_item(
     )
 
     if playing and audio is not None and hears_the_audio(media, args):
-
         return HeardWhilePlaying(
             media,
             audio,
@@ -1091,11 +1022,9 @@ def captions_audio(
     """
 
     if saved_path is not None:
-
         return saved_path
 
     if not needs_audio(media, args.subs_from) or has_transcript(media):
-
         return None
 
     cached = find_cached_audio(
@@ -1104,14 +1033,9 @@ def captions_audio(
     )
 
     if cached is not None:
-
         return cached
 
-    length = (
-        f" {format_duration(media.duration)}"
-        if media.duration
-        else ""
-    )
+    length = f" {format_duration(media.duration)}" if media.duration else ""
 
     print(
         f"    Fetching the audio to transcribe:{length}.",
@@ -1142,7 +1066,6 @@ def streamed_captions(
     """
 
     if saved_path is not None or not hears_the_audio(media, args):
-
         return None
 
     headers = request_headers(media)
@@ -1150,7 +1073,6 @@ def streamed_captions(
     ranged = range_probe(media.url, headers)
 
     if ranged is None or ranged != range_probe(media.url, headers):
-
         return None
 
     print(
@@ -1207,23 +1129,16 @@ def stop_captions(
     """
 
     if subtitles is None:
-
         return
 
-    settled = (
-        subtitles.value()
-        if subtitles.done_yet()
-        else subtitles.wait()
-    )
+    settled = subtitles.value() if subtitles.done_yet() else subtitles.wait()
 
     if isinstance(settled, GrowingCaptions):
-
         settled.stop()
 
         summary = settled.summary()
 
         if summary is not None:
-
             print(summary, flush=True)
 
 
@@ -1255,7 +1170,6 @@ def saved_positions(
     """
 
     if not media.duration:
-
         return None
 
     return Positions(
@@ -1308,7 +1222,6 @@ def start_preparation(
     def work() -> Prepared | LiveCaptions | None:
 
         if after is not None:
-
             after.wait()
 
         resolved = (
@@ -1321,7 +1234,6 @@ def start_preparation(
         )
 
         if not wants_subtitles(resolved, args):
-
             return None
 
         return prepare_item(
@@ -1331,9 +1243,7 @@ def start_preparation(
             playing=True,
         )
 
-    job = PendingSubtitles(
-        work
-    )
+    job = PendingSubtitles(work)
 
     job.start()
 
@@ -1353,7 +1263,6 @@ def ready_subtitles(
     """
 
     if not wants_subtitles(media, args):
-
         return None
 
     return PendingSubtitles.finished(
@@ -1376,9 +1285,7 @@ def chapters_for(
     leaves this run's for next time.
     """
 
-    path = cache_stem(media).with_suffix(
-        ".chapters.txt"
-    )
+    path = cache_stem(media).with_suffix(".chapters.txt")
 
     return path if path.is_file() else None
 
@@ -1406,17 +1313,11 @@ def playback_url(
     """
 
     if subtitles is None or media.stream:
-
         return media.url
 
-    settled = (
-        subtitles.value()
-        if subtitles.done_yet()
-        else None
-    )
+    settled = subtitles.value() if subtitles.done_yet() else None
 
     if isinstance(settled, StreamedWhilePlaying):
-
         return media.url
 
     cached = find_cached_audio(
@@ -1425,7 +1326,6 @@ def playback_url(
     )
 
     if cached is None:
-
         return media.url
 
     return str(cached)
@@ -1456,16 +1356,12 @@ def play_item(
     )
 
     if positions is not None and positions.start > 0:
-
         print(
-            f"    Resuming at "
-            f"{format_duration(positions.start)}",
+            f"    Resuming at {format_duration(positions.start)}",
             flush=True,
         )
 
-    chapters = chapters_for(
-        media
-    )
+    chapters = chapters_for(media)
 
     audio = media.is_audio or args.audio_only
 
@@ -1488,11 +1384,7 @@ def play_item(
     # what the rest of the queue has to say.
     cache = (
         CacheWork(
-            press=(
-                None
-                if media.live
-                else partial(cache_ask, caching, media, args)
-            ),
+            press=(None if media.live else partial(cache_ask, caching, media, args)),
             notes=caching.take_notes,
         )
         if caching is not None
@@ -1500,9 +1392,7 @@ def play_item(
     )
 
     if audio:
-
         if subtitles is not None and caption_style(args) == "bar":
-
             return captionbar.play(
                 target,
                 subtitles,
@@ -1567,11 +1457,9 @@ def stop_signals() -> None:
     """
 
     for name in ("SIGTERM", "SIGHUP"):
-
         number = getattr(signal, name, None)
 
         if number is not None:
-
             signal.signal(number, _stop_requested)
 
 
@@ -1596,21 +1484,14 @@ def main(
     args = parse_args(arguments)
 
     try:
-
         stop_signals()
 
-        try:
-
+        # A machine whose config cannot be written still plays URLs: the
+        # feed a run with no URL opens is then one the user adds.
+        with suppress(OSError):
             feeds.seed()
 
-        except OSError:
-
-            # A machine whose config cannot be written still plays URLs: the
-            # feed a run with no URL opens is then one the user adds.
-            pass
-
         if opens_shell(arguments):
-
             # One queue for the whole session (its items outlive the command
             # that asked for them), and no command waits for it: the prompt
             # comes back and the shell says the lines as they land.
@@ -1629,7 +1510,6 @@ def main(
         return run_once(args)
 
     except (KeyboardInterrupt, Stopped):
-
         print(
             "\nInterrupted.",
             flush=True,
@@ -1650,6 +1530,205 @@ def opens_shell(
     """
 
     return not arguments
+
+
+def play_items(
+    target: Target,
+    items: list[Media],
+    args: argparse.Namespace,
+    caching: Caching,
+) -> bool:
+    """
+    Play the chosen entries one after another, preparing the next while the
+    current one plays.
+
+    True means the player was interrupted with Ctrl-C, so the caller can
+    put the listing back up instead of moving on to the next entry.
+    """
+
+    ahead: dict[str, PendingSubtitles] = {}
+
+    for index, item in enumerate(items, start=1):
+        position = f" ({index}/{len(items)})" if len(items) > 1 else ""
+
+        print(
+            f"\n[2/3] Preparing{position}:",
+            flush=True,
+        )
+
+        watching = not (args.no_play or args.save)
+        beside = plays_while_preparing(item, watching)
+
+        media = item
+        subtitles: PendingSubtitles | None = None
+
+        if beside:
+            # The listing's own title and length are all playback
+            # needs; the resolve and the subtitles happen beside it -
+            # or already did, for the item after the last one.
+            subtitles = ahead.pop(item.key, None)
+
+            if subtitles is None:
+                subtitles = start_preparation(
+                    target.source,
+                    item,
+                    args,
+                    saved_path=None,
+                )
+
+        else:
+            media = resolve_item(
+                target.source,
+                item,
+            )
+
+        print(f"    {media.title}")
+
+        if media.duration:
+            print(f"    Duration: {format_duration(media.duration)}")
+
+        if media.captions:
+            print(f"    Published captions: {media.captions[0].language}")
+
+        if media.segments:
+            print(f"    Published segments: {len(media.segments)}")
+
+        if media.live:
+            print(
+                "    Live broadcast: captions made as it plays"
+                if making_live_captions(args)
+                else "    Live broadcast: playing without captions"
+            )
+
+        if media.live and (args.save or args.no_play):
+            if args.save:
+                # A broadcast has no end to download up to; it is an
+                # ordinary video once it has one.
+                print(
+                    "    A live broadcast cannot be saved while it "
+                    "airs; wait for the video of it.",
+                    flush=True,
+                )
+
+            else:
+                print(
+                    "    A broadcast is prepared by playing it; "
+                    "--no-play leaves nothing to do.",
+                    flush=True,
+                )
+
+            continue
+
+        saved_path = None
+
+        if args.save:
+            print(
+                f"    Save directory: {save_dir(media.source)}",
+                flush=True,
+            )
+
+            saved_path = save_media(
+                media,
+                args.quality,
+            )
+
+            print(
+                f"    Saved: {saved_path}",
+                flush=True,
+            )
+
+        if not beside:
+            if watching and wants_subtitles(media, args):
+                # Captions for something about to play are heard from
+                # the bytes the player is reading whenever the site
+                # serves the same ones to every request: the first frame
+                # is seconds away and the model follows the stream a
+                # span at a time. An item that cannot be heard that way
+                # is downloaded whole first, because its captions have
+                # to belong to the copy that plays.
+                streamed = streamed_captions(
+                    media,
+                    args,
+                    saved_path,
+                )
+
+                if streamed is not None:
+                    subtitles = PendingSubtitles.finished(streamed)
+
+                else:
+                    captions_audio(
+                        media,
+                        args,
+                        saved_path,
+                    )
+
+                    subtitles = start_preparation(
+                        target.source,
+                        item,
+                        args,
+                        saved_path=saved_path,
+                        media=media,
+                    )
+
+            else:
+                subtitles = ready_subtitles(
+                    media,
+                    args,
+                    saved_path,
+                )
+
+        if not watching:
+            if subtitles is not None:
+                subtitles.wait()
+
+            continue
+
+        print(
+            f"\n[3/3] Playing{position}:",
+            flush=True,
+        )
+
+        following = items[index] if index < len(items) else None
+
+        if following is not None and plays_while_preparing(
+            following,
+            watching,
+        ):
+            # Watched next, so it is worked out now: by the time this
+            # item ends, the next one is ready to start.
+            ahead[following.key] = start_preparation(
+                target.source,
+                following,
+                args,
+                saved_path=None,
+                after=subtitles,
+            )
+
+        try:
+            status = play_item(
+                target.source,
+                item,
+                media,
+                args,
+                subtitles,
+                caching,
+            )
+
+        finally:
+            # A broadcast's capture is playback's to keep alive, and
+            # nothing else knows when mpv has stopped playing it.
+            stop_captions(subtitles)
+
+        if status in INTERRUPTED_STATUSES:
+            return True
+
+        if status != 0:
+            print(
+                f"    mpv exited with {status}",
+                flush=True,
+            )
+
+    return False
 
 
 def run_once(
@@ -1677,17 +1756,13 @@ def run_once(
     """
 
     try:
-
         if args.feeds:
-
             return show_feeds()
 
         if args.remove_feed:
-
             return forget_feed(args.remove_feed)
 
         if args.add_feed:
-
             return remember_feed(args)
 
         # Before this run reads anything out of the cache, so what it drops
@@ -1695,7 +1770,6 @@ def run_once(
         dropped = retention.sweep()
 
         if dropped:
-
             print(
                 f"    Dropped {dropped} cached item(s) untouched for "
                 f"more than {config.RETENTION_DAYS} days.",
@@ -1715,9 +1789,7 @@ def run_once(
             args,
         )
 
-        print(
-            f"    {target.description}"
-        )
+        print(f"    {target.description}")
 
         print(
             f"    {len(items)} item(s)",
@@ -1725,7 +1797,6 @@ def run_once(
         )
 
         if args.list:
-
             show_listing(target.source, items)
 
             return 0
@@ -1735,285 +1806,82 @@ def run_once(
         # for a command line - this run's own.
         caching = caching if caching is not None else Caching()
 
-        if browsing(args):
+        listed = items
+        browsing_now = browsing(args)
 
+        if browsing_now:
             print()
 
-            picks = picker.choose(
-                items,
-                again,
-            )
-
-            if not picks:
-
-                print(
-                    "    Nothing chosen.",
-                    flush=True,
+        while True:
+            if browsing_now:
+                picks = picker.choose(
+                    listed,
+                    again,
                 )
 
-                return 0
+                if not picks:
+                    print(
+                        "    Nothing chosen.",
+                        flush=True,
+                    )
 
-            items = [
-                chosen
-                for chosen, download in picks
-                if not download
-            ]
+                    if wait_for_caching:
+                        cache_notes(caching)
 
-            marked = [
-                chosen
-                for chosen, download in picks
-                if download
-            ]
+                    return 0
 
-            if marked:
+                chosen_items = [chosen for chosen, download in picks if not download]
+
+                marked = [chosen for chosen, download in picks if download]
+
+                if marked:
+                    print()
+
+                for chosen in marked:
+                    # Queued, not downloaded here: what was marked waits its
+                    # turn behind whatever else was marked, while what was
+                    # chosen to play plays.
+                    cache_ask(
+                        caching,
+                        chosen,
+                        args,
+                        target.source,
+                    )
+
+                if not chosen_items:
+                    if wait_for_caching:
+                        cache_notes(caching)
+
+                    return 0
 
                 print()
 
-            for chosen in marked:
-
-                # Queued, not downloaded here: what was marked waits its turn
-                # behind whatever else was marked, while what was chosen to
-                # play plays.
-                cache_ask(
-                    caching,
-                    chosen,
-                    args,
-                    target.source,
-                )
-
-            if not items:
-
-                if wait_for_caching:
-
-                    cache_notes(caching)
-
-                return 0
-
-            print()
-
-        ahead: dict[str, PendingSubtitles] = {}
-
-        for index, item in enumerate(items, start=1):
-
-            position = (
-                f" ({index}/{len(items)})"
-                if len(items) > 1
-                else ""
-            )
-
-            print(
-                f"\n[2/3] Preparing{position}:",
-                flush=True,
-            )
-
-            watching = not (args.no_play or args.save)
-            beside = plays_while_preparing(item, watching)
-
-            media = item
-            subtitles: PendingSubtitles | None = None
-
-            if beside:
-
-                # The listing's own title and length are all playback
-                # needs; the resolve and the subtitles happen beside it -
-                # or already did, for the item after the last one.
-                subtitles = ahead.pop(item.key, None)
-
-                if subtitles is None:
-
-                    subtitles = start_preparation(
-                        target.source,
-                        item,
-                        args,
-                        saved_path=None,
-                    )
-
             else:
-
-                media = resolve_item(
-                    target.source,
-                    item,
-                )
-
-            print(
-                f"    {media.title}"
-            )
-
-            if media.duration:
-
-                print(
-                    f"    Duration: "
-                    f"{format_duration(media.duration)}"
-                )
-
-            if media.captions:
-
-                print(
-                    f"    Published captions: "
-                    f"{media.captions[0].language}"
-                )
-
-            if media.segments:
-
-                print(
-                    f"    Published segments: "
-                    f"{len(media.segments)}"
-                )
-
-            if media.live:
-
-                print(
-                    "    Live broadcast: captions made as it plays"
-                    if making_live_captions(args)
-                    else "    Live broadcast: playing without captions"
-                )
-
-            if media.live and (args.save or args.no_play):
-
-                if args.save:
-
-                    # A broadcast has no end to download up to; it is an
-                    # ordinary video once it has one.
-                    print(
-                        "    A live broadcast cannot be saved while it "
-                        "airs; wait for the video of it.",
-                        flush=True,
-                    )
-
-                else:
-
-                    print(
-                        "    A broadcast is prepared by playing it; "
-                        "--no-play leaves nothing to do.",
-                        flush=True,
-                    )
-
-                continue
-
-            saved_path = None
-
-            if args.save:
-
-                print(
-                    f"    Save directory: "
-                    f"{save_dir(media.source)}",
-                    flush=True,
-                )
-
-                saved_path = save_media(
-                    media,
-                    args.quality,
-                )
-
-                print(
-                    f"    Saved: {saved_path}",
-                    flush=True,
-                )
-
-            if not beside:
-
-                if watching and wants_subtitles(media, args):
-
-                    # Captions for something about to play are heard from
-                    # the bytes the player is reading whenever the site
-                    # serves the same ones to every request: the first frame
-                    # is seconds away and the model follows the stream a
-                    # span at a time. An item that cannot be heard that way
-                    # is downloaded whole first, because its captions have
-                    # to belong to the copy that plays.
-                    streamed = streamed_captions(
-                        media,
-                        args,
-                        saved_path,
-                    )
-
-                    if streamed is not None:
-
-                        subtitles = PendingSubtitles.finished(
-                            streamed
-                        )
-
-                    else:
-
-                        captions_audio(
-                            media,
-                            args,
-                            saved_path,
-                        )
-
-                        subtitles = start_preparation(
-                            target.source,
-                            item,
-                            args,
-                            saved_path=saved_path,
-                            media=media,
-                        )
-
-                else:
-
-                    subtitles = ready_subtitles(
-                        media,
-                        args,
-                        saved_path,
-                    )
-
-            if not watching:
-
-                if subtitles is not None:
-
-                    subtitles.wait()
-
-                continue
-
-            print(
-                f"\n[3/3] Playing{position}:",
-                flush=True,
-            )
-
-            following = (
-                items[index]
-                if index < len(items)
-                else None
-            )
-
-            if following is not None and plays_while_preparing(
-                following,
-                watching,
-            ):
-
-                # Watched next, so it is worked out now: by the time this
-                # item ends, the next one is ready to start.
-                ahead[following.key] = start_preparation(
-                    target.source,
-                    following,
-                    args,
-                    saved_path=None,
-                    after=subtitles,
-                )
+                chosen_items = listed
 
             try:
-
-                status = play_item(
-                    target.source,
-                    item,
-                    media,
+                interrupted = play_items(
+                    target,
+                    chosen_items,
                     args,
-                    subtitles,
                     caching,
                 )
 
-            finally:
+            except KeyboardInterrupt:
+                if not browsing_now:
+                    raise
 
-                # A broadcast's capture is playback's to keep alive, and
-                # nothing else knows when mpv has stopped playing it.
-                stop_captions(subtitles)
+                interrupted = True
 
-            if status != 0:
+            if not interrupted:
+                break
 
-                print(
-                    f"    mpv exited with {status}",
-                    flush=True,
-                )
+            if not browsing_now:
+                raise KeyboardInterrupt
+
+            # Ctrl-C in the player goes back to this feed's episodes list;
+            # another Ctrl-C at the list is the caller's to take back.
+            print(flush=True)
 
         # Whatever is still being kept says so before the run leaves: the
         # player is gone, and a line about an item that finished after it is
@@ -2021,13 +1889,11 @@ def run_once(
         # shell run leaves them to the shell, which is still there to say
         # them.
         if wait_for_caching:
-
             cache_notes(caching)
 
         return 0
 
     except Exception as exc:  # noqa: BLE001 - the command reports it below
-
         print(
             f"\nError: {exc}",
             file=sys.stderr,
@@ -2037,6 +1903,4 @@ def run_once(
 
 
 if __name__ == "__main__":
-    raise SystemExit(
-        main()
-    )
+    raise SystemExit(main())
