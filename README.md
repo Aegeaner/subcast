@@ -33,7 +33,7 @@ transcribes it while it airs. Its captions follow the picture by a few seconds.
 
 ## Requirements
 
-- Python 3.10 or newer.
+- Python 3.11 or newer.
 - `mpv` to play. `ffmpeg` or `ffprobe` to read a stream's length.
 - `yt-dlp` for YouTube. The `youtube` extra installs it.
 - Chromium for Playwright, which only the RTÉ source needs.
@@ -66,7 +66,7 @@ To work on the code, install from a checkout:
 git clone https://github.com/Aegeaner/subcast
 cd subcast
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[subs,dev]"
+pip install -e ".[subs,youtube,dev]"
 playwright install chromium
 ```
 
@@ -83,32 +83,28 @@ within seconds and without using the GPU. The window names the item it plays
 rather than the URL it was fetched from, and keeps naming it for as long as it
 plays.
 
-**Open the shell.** Run subcast with no arguments at all and it waits for
-commands instead of playing anything:
+**Open the feed browser.** Run subcast with no arguments on a terminal and it
+opens the Rich feed browser: your saved feeds with the source each is read by.
+Move with the arrow keys or `j`/`k`, press Enter to open a feed's episodes,
+`/` to use the command shell, `?` for help, and `q` to quit.
+
+Each feed opens its episode list. Move with the arrows or `j`/`k`; Enter plays
+the highlighted episode, Space picks several, `d` marks one for caching with
+its subtitles, `r` refreshes the listing, and `q` returns to the feed list.
+
+Ctrl-C steps back one level: while an episode plays it stops playback and
+returns to that feed's episodes list; at the list it returns to the feed list;
+at the feed list it leaves. In the command shell, `/feed` with no name opens
+`morning`, the newest RTÉ Morning Ireland, and `/feed bbcnews` or `/feed 3`
+opens a saved feed by name or number. TAB completes a feed's name after
+`/feed`, one word at a time.
+
+When standard input is not a terminal, the shell reads line commands instead,
+so the same session can be piped:
 
 ```
-subcast: the feeds you kept, played by name. TAB after /feed completes a feed's name.
-
-  /list                 Print the feeds you saved, and where each is read from.
-  /feed [<name>]        Open a feed and choose what to play from it.
-  /add <alias> <url>    Keep a feed under an alias.
-  /remove <alias>       Forget a feed, by the name it was kept under.
-  /help [<command>]     Print this list, or one command in full.
-  /quit                 Stop the shell. Ctrl-D does the same.
-
-subcast> /feed
+printf '/list\n/feed c4\n/quit\n' | subcast
 ```
-
-`/feed` with no name opens the feed called `morning`, which is the newest RTÉ
-Morning Ireland; `/feed bbcnews` opens a feed you saved, and `/feed 3` opens the
-third one. Each lists its entries and asks what to play, with captions on.
-`/help feed` prints one command in full, including the command line it is the
-same as.
-
-Press TAB after `/feed` to complete the name of a feed you saved: `/feed bb`
-finishes the name, and a name of several words is completed a word at a time.
-A feed kept with `/add`, or forgotten with `/remove`, is completed from the
-next TAB.
 
 **Play an episode that has no captions.** A flag with no URL opens the feed
 called `morning`, which is the newest RTÉ Morning Ireland, and `--subs`
@@ -190,10 +186,12 @@ so ask for the listing and pick from it:
 subcast "https://www.youtube.com/@channel/videos" --pick
 ```
 
-Type `3`, `2,5-7` or `all`. Press Enter to stop without playing anything. A `d`
-after a choice downloads it into the cache with its subtitles instead of playing
-it - `3d` keeps the third entry for later - and a selection can mix the two:
-`2d,1` keeps the second and plays the first, while what you play plays.
+On a terminal, the episode list is the Rich key-driven menu: Enter plays the
+highlighted entry, Space selects entries for playback, and `d` marks entries
+for download into the cache with their subtitles. A selection can mix both, and
+what you play plays while marked entries are kept beside it. When standard
+input is not a terminal, type a selection such as `3`, `2,5-7`, `2d,1` or
+`all`; Enter stops without playing anything.
 
 **Keep a copy.** Download an item and its subtitles instead of watching:
 

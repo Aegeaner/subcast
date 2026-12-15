@@ -6,14 +6,14 @@ import select
 import sys
 from collections.abc import Callable
 
+from rich.console import Console
+
+from . import ui
 from .background import Background
 from .captionbar import clock
 from .sources import Media
 
-PROMPT = (
-    "Play which? [3, 5-7, 3d to download, all, r to refresh, "
-    "Enter to stop] "
-)
+PROMPT = "Play which? [3, 5-7, 3d to download, all, r to refresh, Enter to stop] "
 
 COMPLAINT = "    ?"
 
@@ -42,15 +42,9 @@ def listing_line(
     One entry of a listing, the way --list and the picker print it.
     """
 
-    duration = (
-        clock(media.duration)
-        if media.duration
-        else ""
-    )
+    duration = clock(media.duration) if media.duration else ""
 
-    return f"  {index:>3}. {media.title}" + (
-        f"  [{duration}]" if duration else ""
-    )
+    return f"  {index:>3}. {media.title}" + (f"  [{duration}]" if duration else "")
 
 
 def parse_selection(
@@ -74,17 +68,14 @@ def parse_selection(
     text = selection.strip().lower()
 
     if not text:
-
         return []
 
     chosen: dict[int, bool] = {}
 
     for part in text.split(","):
-
         part = part.strip()
 
         if not part:
-
             continue
 
         download = part.endswith(DOWNLOAD)
@@ -92,9 +83,7 @@ def parse_selection(
         body = part[:-1] if download else part
 
         if body == "all":
-
             for number in range(count):
-
                 chosen[number] = chosen.get(number, False) or download
 
             continue
@@ -102,24 +91,19 @@ def parse_selection(
         first, dash, last = body.partition("-")
 
         if not first.strip().isdigit():
-
             return None
 
         start = int(first)
         end = start
 
         if dash:
-
             if not last.strip().isdigit() or int(last) < start:
-
                 return None
 
             end = int(last)
 
         for number in range(start, end + 1):
-
             if not 1 <= number <= count:
-
                 return None
 
             chosen[number - 1] = chosen.get(number - 1, False) or download
@@ -140,7 +124,6 @@ def read_line(
     """
 
     if prompt:
-
         sys.stdout.write(prompt)
         sys.stdout.flush()
 
@@ -152,13 +135,11 @@ def read_line(
     )
 
     if not readable:
-
         return None
 
     line = sys.stdin.readline()
 
     if not line:
-
         raise EOFError
 
     return line.rstrip("\n")
@@ -179,9 +160,7 @@ def start_refresh(
     """
 
     if again is None:
-
         if not quiet:
-
             tell(TOO_SOON)
 
         return None
@@ -204,11 +183,9 @@ def answer_at(
     """
 
     try:
-
         return ask(prompt)
 
     except EOFError:
-
         return ""
 
 
@@ -229,12 +206,9 @@ def erase(
     """
 
     if lines <= 0 or not sys.stdout.isatty():
-
         return
 
-    sys.stdout.write(
-        f"\x1b[{lines}A\r\x1b[J"
-    )
+    sys.stdout.write(f"\x1b[{lines}A\r\x1b[J")
 
     sys.stdout.flush()
 
@@ -284,10 +258,7 @@ class Screen:
         """
 
         for index, media in enumerate(items, start=1):
-
-            self.line(
-                listing_line(index, media)
-            )
+            self.line(listing_line(index, media))
 
     def echoed(self) -> None:
         """
@@ -311,6 +282,8 @@ def choose(
     again: Callable[[], Background[list[Media]]] | None = None,
     ask: Callable[[str], str | None] = read_line,
     tell: Callable[[str], None] = print,
+    keys: ui.KeyReader | None = None,
+    console: Console | None = None,
 ) -> list[tuple[Media, bool]]:
     """
     Print a listing and ask which entries to play.
@@ -331,8 +304,18 @@ def choose(
     """
 
     if not items:
-
         return []
+
+    if keys is not None or (
+        ask is read_line and sys.stdin.isatty() and sys.stdout.isatty()
+    ):
+        return choose_keys(
+            items,
+            again=again,
+            tell=tell,
+            keys=keys,
+            console=console,
+        )
 
     displayed = items
     screen = Screen(tell)
@@ -341,15 +324,12 @@ def choose(
     screen.listing(displayed)
 
     while True:
-
         answer = answer_at(ask, PROMPT)
 
         while answer is None:
-
             current, found, note = collect(current)
 
             if note is not None:
-
                 screen.take_back()
                 screen.line(note)
 
@@ -362,13 +342,11 @@ def choose(
             answer = answer_at(ask, "")
 
         if answer is None:
-
             continue
 
         screen.echoed()
 
         if answer.strip().lower() == REFRESH:
-
             screen.take_back()
 
             current = start_refresh(again, screen.line)
@@ -383,13 +361,125 @@ def choose(
         )
 
         if picked is not None:
-
-            return [
-                (displayed[index], download)
-                for index, download in picked
-            ]
+            return [(displayed[index], download) for index, download in picked]
 
         screen.line(COMPLAINT)
+
+
+def choose_keys(
+    items: list[Media],
+    again: Callable[[], Background[list[Media]]] | None = None,
+    tell: Callable[[str], None] = print,
+    keys: ui.KeyReader | None = None,
+    console: Console | None = None,
+) -> list[tuple[Media, bool]]:
+    """
+    Choose episodes from a live, key-driven Rich menu.
+
+    Up and Down move the highlight; Enter plays the highlighted item, or
+    the selected set when Space or `d` has marked entries. `d` marks the
+    highlighted entry for the cache, Space toggles it for playback, `r`
+    refreshes, and `q`, Escape or Ctrl-C leaves the listing. Ctrl-C raises
+    to the caller so it can step back to the feed list.
+    """
+
+    displayed = list(items)
+    selected = 0
+    chosen: dict[int, bool] = {}
+    status = ""
+    current: Background[list[Media]] | None = None
+
+    def begin_refresh(quiet: bool = False) -> None:
+        nonlocal current, status
+
+        if again is None:
+            if not quiet:
+                status = TOO_SOON.strip()
+
+            return
+
+        job = again()
+        job.start()
+        current = job
+        status = REFRESHING.strip()
+
+    def render():
+        return ui.episode_view(displayed, selected, chosen, status)
+
+    begin_refresh(quiet=True)
+
+    with ui.key_reader(keys) as read, ui.LiveScreen(render, console) as screen:
+        while True:
+            key = read(POLL_SECONDS)
+
+            if key is None:
+                current, found, note = collect(current)
+
+                if note is None:
+                    continue
+
+                displayed = found or displayed
+                selected = min(selected, len(displayed) - 1)
+                chosen.clear()
+                status = note.strip()
+
+            elif key == ui.CTRL_C:
+                raise KeyboardInterrupt
+
+            elif key in (ui.UP, "k"):
+                selected = max(0, selected - 1)
+
+            elif key in (ui.DOWN, "j"):
+                selected = min(max(0, len(displayed) - 1), selected + 1)
+
+            elif key == "home":
+                selected = 0
+
+            elif key == "end":
+                selected = max(0, len(displayed) - 1)
+
+            elif key in (ui.SPACE, " "):
+                if selected in chosen:
+                    del chosen[selected]
+
+                else:
+                    chosen[selected] = False
+
+            elif key == DOWNLOAD:
+                if chosen.get(selected) is True:
+                    del chosen[selected]
+
+                else:
+                    chosen[selected] = True
+
+            elif key == REFRESH:
+                chosen.clear()
+                begin_refresh()
+
+            elif key in ("q", ui.ESC):
+                tell("")
+
+                return []
+
+            elif key == ui.ENTER:
+                if chosen:
+                    return [
+                        (displayed[index], download)
+                        for index, download in sorted(chosen.items())
+                    ]
+
+                if displayed:
+                    return [(displayed[selected], False)]
+
+                return []
+
+            elif key.isdigit():
+                number = int(key)
+
+                if 1 <= number <= len(displayed):
+                    selected = number - 1
+
+            screen.update()
 
 
 def collect(
@@ -406,17 +496,14 @@ def collect(
     """
 
     if current is None:
-
         return None, None, None
 
     failure = current.failure_message()
 
     if failure is not None:
-
         return None, None, failure
 
     if not current.done_yet():
-
         return current, None, None
 
     found = current.value() or []

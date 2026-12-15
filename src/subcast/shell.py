@@ -8,15 +8,16 @@ run the command line would have made. `/feed bbcnews` is
 listings, the picker, the feeds file, the captions and the player are the
 ones that were already there.
 
-Commands are read from standard input, so a pipe drives the shell too and
-it stops at the end of its input. TAB completes the name `/feed` is given,
-and what it completes from is the feeds file read at that moment, so a feed
-kept or forgotten in the same session completes without anything being kept
-in step. Ctrl-C is the one thing a shell has to get right: it stops the
-command that is running - playback included, whose mpv is terminated and
-whose caption block is cleared on the way out - and the next command is
-read. A run told to end by a signal is not caught here: that is the shell
-being told to go away.
+On a terminal the shell opens the Rich feed browser (`ui.feed_menu`), which
+moves into a feed's key-driven episode list and back. Commands are still read
+from standard input when input is not a terminal, so a pipe drives the shell
+too and it stops at the end of its input. TAB completes the name `/feed` is
+given, and what it completes from is the feeds file read at that moment, so a
+feed kept or forgotten in the same session completes without anything being
+kept in step. Ctrl-C is the one thing a shell has to get right: it steps back
+one level - from playback to the episode list, from that list to the feed
+list - and a run told to end by a signal is not caught here: that is the
+shell being told to go away.
 
 An item a command asked to keep outlives the command: the prompt comes back
 while it is downloaded and heard, and the shell is what says the lines the
@@ -35,17 +36,15 @@ import threading
 from collections.abc import Callable
 from typing import NamedTuple
 
-from . import caching, feeds
+from . import caching, feeds, ui
 
 # What `input` reads a line with when a line editor is there to read it.
 # TAB completion is the editor's, so a platform that has none is a prompt
 # that reads commands and completes nothing.
 try:
-
     import readline
 
 except ImportError:  # pragma: no cover - no line editor to complete with
-
     readline = None
 
 PROMPT = "subcast> "
@@ -83,7 +82,6 @@ def feed_arguments(
     """
 
     if not argument:
-
         return [
             "--feed",
             feeds.DEFAULT_NAME,
@@ -108,7 +106,6 @@ def remove_arguments(
     """
 
     if not argument:
-
         return None
 
     return ["--remove-feed", argument]
@@ -133,7 +130,6 @@ def add_arguments(
     url = url.strip()
 
     if not alias or not url:
-
         return None
 
     return [
@@ -169,13 +165,12 @@ def completions(
     command, space, head = line[:word_start].lstrip().partition(" ")
 
     if command != "/feed" or not space:
-
         return []
 
     typed = (head + line[word_start:word_end]).lower()
 
     return [
-        feed.name[len(head):]
+        feed.name[len(head) :]
         for feed in feeds.load()
         if feed.name.lower().startswith(typed)
     ]
@@ -206,7 +201,6 @@ def feed_completer() -> Callable[[str, int], str | None]:
     ) -> str | None:
 
         if not state:
-
             offered.clear()
 
             offered.extend(
@@ -235,7 +229,6 @@ def typed_line(
     """
 
     if readline is not None:
-
         readline.set_completer(feed_completer())
 
         # GNU readline and libedit are told about TAB differently, and an
@@ -247,11 +240,9 @@ def typed_line(
         )
 
     try:
-
         return input(prompt)
 
     except EOFError:
-
         return None
 
 
@@ -264,7 +255,6 @@ def kept_lines(
     """
 
     for line in jobs.take_notes():
-
         tell(line)
 
 
@@ -299,21 +289,17 @@ class Keeper(threading.Thread):
     def run(self) -> None:
 
         while not self._stopping.wait(NOTICE_SECONDS):
-
             if readline is None or readline.get_line_buffer():
-
                 continue
 
             lines = self._jobs.take_notes()
 
             if not lines:
-
                 continue
 
             sys.stdout.write("\r\x1b[K")
 
             for line in lines:
-
                 sys.stdout.write(line + "\n")
 
             sys.stdout.write(PROMPT)
@@ -343,17 +329,14 @@ def read_command(
     keeper.start()
 
     try:
-
         return read(PROMPT)
 
     except KeyboardInterrupt:
-
         tell(NOTHING_RUNNING)
 
         return ""
 
     finally:
-
         keeper.stop()
 
 
@@ -362,33 +345,45 @@ def run_command(
     once: Callable[[argparse.Namespace], int],
     arguments: list[str],
     tell: Callable[[str], None],
+    interactive: bool = False,
 ) -> None:
     """
     Run one command, and let nothing it does end the shell.
 
-    Ctrl-C is the command's own: the player terminates mpv and clears its
-    block on the way out, so the prompt that follows is the prompt that was
-    there before. A failure is one command that did not work, reported the
-    way a command line reports it - in case a command ever fails outside
-    the reporting `once` already does - and a signal asking the whole run
-    to end is not caught at all: that one is the shell being told to go.
+    Ctrl-C is the command's own: in a feed the player goes back to the
+    episodes list first, and an interrupt at that list returns to the feed
+    list. In the interactive browser the feed list is already a screen and
+    is redrawn by the caller; in the line shell the saved feeds are printed.
+    A failure is one command that did not work, reported the way a command
+    line reports it - in case a command ever fails outside the reporting
+    `once` already does - and a signal asking the whole run to end is not
+    caught at all: that one is the shell being told to go.
     """
 
     try:
-
         once(parse(arguments))
 
     except KeyboardInterrupt:
+        if interactive:
+            return
 
         tell(STOPPED)
 
-    except SystemExit:
+        if "--feed" in arguments:
+            try:
+                once(parse(["--feeds"]))
 
+            except Exception as exc:  # noqa: BLE001 - reported, shell goes on
+                print(
+                    f"\nError: {exc}",
+                    file=sys.stderr,
+                )
+
+    except SystemExit:
         # The parser has said what was wrong with the arguments.
         pass
 
     except Exception as exc:  # noqa: BLE001 - reported, and the shell goes on
-
         print(
             f"\nError: {exc}",
             file=sys.stderr,
@@ -469,12 +464,9 @@ def spelled_out(
     """
 
     if command.arguments is None:
-
         return None
 
-    return command.arguments(
-        command.takes.strip().strip("[]")
-    )
+    return command.arguments(command.takes.strip().strip("[]"))
 
 
 def help_text(
@@ -497,9 +489,9 @@ def help_text(
         textwrap.fill(
             command.does,
             width=width,
-            initial_indent=(
-                f"{' ' * HELP_INDENT}{name}{command.takes}"
-            ).ljust(HELP_COLUMN),
+            initial_indent=(f"{' ' * HELP_INDENT}{name}{command.takes}").ljust(
+                HELP_COLUMN
+            ),
             subsequent_indent=" " * HELP_COLUMN,
         )
         for name, command in COMMANDS.items()
@@ -519,7 +511,6 @@ def help_for(
     command = COMMANDS.get(name)
 
     if command is None:
-
         return None
 
     lines = [
@@ -530,11 +521,7 @@ def help_for(
     arguments = spelled_out(command)
 
     if arguments is not None:
-
-        lines.append(
-            f"{' ' * HELP_COLUMN}the same as: "
-            f"subcast {' '.join(arguments)}"
-        )
+        lines.append(f"{' ' * HELP_COLUMN}the same as: subcast {' '.join(arguments)}")
 
     # Both kinds of help end with the blank line the prompt follows.
     return "\n".join(lines) + "\n"
@@ -560,7 +547,6 @@ def show_help(
     """
 
     if not argument:
-
         tell("")
         tell(greeting())
 
@@ -569,7 +555,6 @@ def show_help(
     detail = help_for(argument)
 
     if detail is None:
-
         tell(f"    no command {argument!r}; /help lists them")
 
         return
@@ -592,12 +577,8 @@ def leave(
     """
 
     if not jobs.done_yet():
-
         tell("")
-        tell(
-            "    Still keeping an item in the cache; "
-            "Ctrl-C leaves without it."
-        )
+        tell("    Still keeping an item in the cache; Ctrl-C leaves without it.")
 
         jobs.wait()
 
@@ -606,12 +587,114 @@ def leave(
     return 0
 
 
+def handle_line(
+    line: str,
+    parse: Callable[[list[str]], argparse.Namespace],
+    once: Callable[[argparse.Namespace], int],
+    tell: Callable[[str], None],
+    interactive: bool = False,
+) -> bool:
+    """
+    Run one typed command. False means the line asked to leave the shell.
+    """
+
+    name, _, argument = line.strip().partition(" ")
+
+    name = name.strip()
+    argument = argument.strip()
+
+    if not name:
+        return True
+
+    command = COMMANDS.get(name)
+
+    if command is None:
+        tell(f"    no command {name!r}; /help lists them")
+
+        return True
+
+    if command.arguments is None:
+        # The shell's own two: /quit ends the reading, and /help is the
+        # only other one, which prints rather than runs.
+        if name == "/quit":
+            return False
+
+        show_help(argument, tell)
+
+        return True
+
+    arguments = command.arguments(argument)
+
+    if arguments is None:
+        tell(f"    {name} needs{command.takes}")
+
+        return True
+
+    run_command(
+        parse,
+        once,
+        arguments,
+        tell,
+        interactive=interactive,
+    )
+
+    return True
+
+
+def run_interactive(
+    parse: Callable[[list[str]], argparse.Namespace],
+    once: Callable[[argparse.Namespace], int],
+    read: Callable[[str], str | None],
+    tell: Callable[[str], None],
+    jobs: caching.Caching,
+) -> int:
+    """
+    Show the Rich feed list and open the chosen feed's episodes.
+
+    Ctrl-C in an episode goes back to that feed's episodes list; Ctrl-C at
+    the episodes list returns to this feed list; Ctrl-C at the feed list
+    leaves the shell.
+    """
+
+    while True:
+        action = ui.feed_menu(
+            feeds.load(),
+            jobs=jobs,
+            help_text=help_text(),
+        )
+
+        if action.kind == "quit":
+            return leave(jobs, tell)
+
+        if action.kind == "command":
+            line = read_command(read, tell, jobs)
+
+            if line is None:
+                return leave(jobs, tell)
+
+            kept_lines(jobs, tell)
+
+            if not handle_line(line, parse, once, tell, interactive=True):
+                return leave(jobs, tell)
+
+            continue
+
+        run_command(
+            parse,
+            once,
+            feed_arguments(action.value),
+            tell,
+            interactive=True,
+        )
+
+
 def run(
     parse: Callable[[list[str]], argparse.Namespace],
     once: Callable[[argparse.Namespace], int],
     read: Callable[[str], str | None] = typed_line,
     tell: Callable[[str], None] = print,
     jobs: caching.Caching | None = None,
+    interactive: bool | None = None,
 ) -> int:
     """
     Read commands until /quit, the end of the input, or a signal.
@@ -620,69 +703,33 @@ def run(
     arguments it means and running one is what any other run does. `jobs` is
     the queue the runs of this shell ask to keep items in - the process's
     own unless a caller says otherwise - and the shell is what says its
-    lines while the prompt is up.
+    lines while the prompt is up. On a terminal the modern feed browser is
+    the default; a pipe or an injected reader keeps the line shell.
     """
 
     jobs = jobs if jobs is not None else caching.shared()
 
+    if interactive is None:
+        interactive = read is typed_line and sys.stdin.isatty() and sys.stdout.isatty()
+
+    if interactive:
+        return run_interactive(parse, once, read, tell, jobs)
+
     tell(greeting())
 
     while True:
-
         kept_lines(jobs, tell)
 
         line = read_command(read, tell, jobs)
 
         if line is None:
-
             tell("")
 
             return leave(jobs, tell)
-
-        name, _, argument = line.strip().partition(" ")
-
-        name = name.strip()
-        argument = argument.strip()
 
         # Typed while a notice was waiting for an empty line, or read by a
         # platform that cannot say what is on the line.
         kept_lines(jobs, tell)
 
-        if not name:
-
-            continue
-
-        command = COMMANDS.get(name)
-
-        if command is None:
-
-            tell(f"    no command {name!r}; /help lists them")
-
-            continue
-
-        if command.arguments is None:
-
-            # The shell's own two: /quit ends the reading, and /help is the
-            # only other one, which prints rather than runs.
-            if name == "/quit":
-
-                return leave(jobs, tell)
-
-            show_help(argument, tell)
-
-            continue
-
-        arguments = command.arguments(argument)
-
-        if arguments is None:
-
-            tell(f"    {name} needs{command.takes}")
-
-            continue
-
-        run_command(
-            parse,
-            once,
-            arguments,
-            tell,
-        )
+        if not handle_line(line, parse, once, tell):
+            return leave(jobs, tell)

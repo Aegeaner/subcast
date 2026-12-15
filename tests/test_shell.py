@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import background, caching, cli, config, feeds, shell
+from subcast import background, caching, cli, config, feeds, shell, ui
 
 
 class Shell:
@@ -97,9 +97,7 @@ def test_a_feed_command_with_nothing_opens_the_built_in_feed():
 
 
 def test_the_commands_that_change_the_feed_list_are_the_options_they_mean():
-    assert shell.add_arguments(
-        "c4 https://www.youtube.com/@Channel4News"
-    ) == [
+    assert shell.add_arguments("c4 https://www.youtube.com/@Channel4News") == [
         "--add-feed",
         "--name",
         "c4",
@@ -213,13 +211,9 @@ def test_the_help_lists_every_command_with_what_it_does():
     assert len(lines) == len(shell.COMMANDS)
 
     for name, command in shell.COMMANDS.items():
-
         written = f"  {name}{command.takes}"
 
-        assert any(
-            line.startswith(written) and command.does in line
-            for line in lines
-        )
+        assert any(line.startswith(written) and command.does in line for line in lines)
 
 
 def test_a_description_too_long_for_the_terminal_wraps():
@@ -280,7 +274,6 @@ def test_a_command_line_the_parser_refuses_is_one_command_not_the_shell():
     def parse(arguments: list[str]) -> list[str]:
 
         if "--feed" in arguments:
-
             raise SystemExit(2)
 
         return arguments
@@ -292,19 +285,62 @@ def test_a_command_line_the_parser_refuses_is_one_command_not_the_shell():
     assert box.runs == [["--feeds"]]
 
 
-def test_an_interrupted_command_returns_to_the_prompt():
+def test_the_interactive_browser_returns_to_the_feed_list_on_interrupt(monkeypatch):
     """
-    Ctrl-C stops the command - playback included, whose mpv is terminated
-    and whose caption block is cleared on the way out - and the shell reads
-    the next one.
+    The Rich browser opens a feed from its feed list; Ctrl-C at the episode
+    list returns to the same feed list, and quitting leaves cleanly.
     """
 
-    box = Shell("/feed c4", "/list", "/quit")
+    actions = iter(
+        [
+            ui.Action("feed", "c4"),
+            ui.Action("quit"),
+        ]
+    )
+    shown: list[int] = []
+
+    def feed_menu(entries, **keywords):
+        shown.append(1)
+        return next(actions)
+
+    monkeypatch.setattr(shell.ui, "feed_menu", feed_menu)
+    monkeypatch.setattr(shell.feeds, "load", lambda: [])
+
+    box = Shell()
+
+    def once(arguments: list[str]) -> int:
+        box.runs.append(arguments)
+        raise KeyboardInterrupt
+
+    box.once = once
+
+    assert (
+        shell.run(
+            box.parse,
+            box.once,
+            read=box.typed,
+            tell=box.told.append,
+            jobs=caching.Caching(),
+            interactive=True,
+        )
+        == 0
+    )
+
+    assert box.runs == [["--feed", "c4", "--pick", "--subs"]]
+    assert len(shown) == 2
+
+
+def test_an_interrupted_feed_returns_to_the_feed_list():
+    """
+    Ctrl-C at an episode list stops the feed command and shows the saved
+    feeds again, then the prompt reads the next command.
+    """
+
+    box = Shell("/feed c4", "/quit")
 
     def once(arguments: list[str]) -> int:
 
         if arguments[0] == "--feed":
-
             raise KeyboardInterrupt
 
         box.runs.append(arguments)
@@ -328,7 +364,6 @@ def test_an_interrupt_at_the_prompt_does_not_end_the_shell():
         asked.append(prompt)
 
         if len(asked) == 1:
-
             raise KeyboardInterrupt
 
         return box.script.pop(0)
@@ -356,7 +391,6 @@ def test_a_signal_asking_the_run_to_end_ends_the_shell():
     box.once = once
 
     with pytest.raises(cli.Stopped):
-
         box.run()
 
 
@@ -373,7 +407,6 @@ def test_a_failure_the_command_did_not_report_is_still_the_command_s(
     def once(arguments: list[str]) -> int:
 
         if arguments[0] == "--feed":
-
             raise RuntimeError("a command that failed")
 
         box.runs.append(arguments)
@@ -466,7 +499,6 @@ def keep(
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
 
     for number, name in enumerate(names):
-
         feeds.add(name, f"https://example.test/{number}")
 
 
@@ -504,10 +536,7 @@ def test_a_name_is_completed_whatever_case_it_was_typed_in(
         "bbcnews",
     )
 
-    assert (
-        shell.completions("/feed BB", 6, 8)
-        == ["bbcnews"]
-    )
+    assert shell.completions("/feed BB", 6, 8) == ["bbcnews"]
 
 
 def test_a_name_with_a_space_in_it_is_completed_a_word_at_a_time(
@@ -531,10 +560,7 @@ def test_a_name_with_a_space_in_it_is_completed_a_word_at_a_time(
     assert shell.completions("/feed bbc n", 10, 11) == ["News"]
 
     # "/feed bb": the name is completed whole from its first word.
-    assert (
-        shell.completions("/feed bb", 6, 8)
-        == ["BBC News"]
-    )
+    assert shell.completions("/feed bb", 6, 8) == ["BBC News"]
 
 
 def test_tab_with_nothing_typed_offers_every_feed_in_the_order_kept(
@@ -583,7 +609,6 @@ def test_nothing_but_the_name_after_feed_is_completed(
         ("/list", 1, 5),
         ("bbcnews", 0, 7),
     ):
-
         assert shell.completions(line, word_start, word_end) == []
 
 
@@ -603,10 +628,7 @@ def test_a_feed_kept_or_forgotten_is_completed_at_once(
         "bbcnews",
     )
 
-    assert (
-        shell.completions("/feed bb", 6, 8)
-        == ["bbcnews"]
-    )
+    assert shell.completions("/feed bb", 6, 8) == ["bbcnews"]
 
     feeds.add("c4", "https://example.test/c4")
 

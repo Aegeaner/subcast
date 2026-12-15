@@ -13,39 +13,37 @@ Pass subcast a URL. It plays the item in an mpv window:
 subcast https://youtu.be/<id>
 ```
 
-With no arguments at all, subcast opens the [shell](#use-the-shell) instead;
+With no arguments at all, subcast opens the
+[browser and shell](#use-the-feed-browser-and-shell) instead;
 `subcast --subs` plays the newest RTÉ Morning Ireland and transcribes it.
 
-## Use the shell
+## Use the feed browser and shell
 
-Run subcast with no arguments at all and it waits for commands rather than
-playing anything. It prints them as it opens, `/help` prints them again, and
-`/help <command>` prints one in full:
+Run subcast with no arguments on a terminal and it opens the Rich feed browser.
+Your saved feeds appear with the source each is read by; move with the arrow
+keys or `j`/`k` and press Enter to open a feed. Press `/` to enter the command
+shell, `?` to show help, `r` to reload the feeds file, and `q` to quit.
 
+A feed's episode list is also key-driven: arrows or `j`/`k` move, Enter plays the
+highlighted episode, Space picks entries for playback, `d` marks an entry for
+the cache with its subtitles, `r` refreshes the listing, and `q` returns to the
+feed list.
+
+Ctrl-C steps back one level: while an episode plays it stops playback and
+returns to the same feed's episodes list; at that list it returns to the feed
+list; at the feed list it leaves. A signal that asks the run to end - `SIGTERM`,
+`SIGHUP` - ends it too.
+
+The command shell is available from `/` in the browser, or directly when input
+is not a terminal. `/list` prints the feeds you saved, `/feed` opens one,
+`/add` keeps a feed, `/remove` forgets one, `/help` explains a command, and
+`/quit` leaves. Each command is the options it means, so `/feed c4` is
+`subcast --feed c4 --pick --subs`. Press TAB after `/feed` to complete a feed's
+name; in a pipe, standard input drives the commands:
+
+```bash
+printf '/list\n/feed c4\n/quit\n' | subcast
 ```
-subcast> /list
-    1. c4  youtube  https://www.youtube.com/@Channel4News
-    2. bbcnews  bbc  https://www.bbc.com/audio/brand/p002vsmz
-    3. morning  rte  https://www.rte.ie/radio/radio1/morning-ireland/
-subcast> /help feed
-  /feed [<name>]
-                        Open a feed and choose what to play from it.
-                        the same as: subcast --feed <name> --pick --subs
-
-subcast> /feed c4
-```
-
-`/list` prints the feeds you saved, as `subcast --feeds` does. `/feed` opens a
-feed and asks what to play from it, with captions on. `/quit` stops.
-
-Press TAB after `/feed` to complete the name of a saved feed:
-
-```
-subcast> /feed mor
-```
-
-`mor` and TAB leave `/feed morning` on the line. A name of several words is
-completed a word at a time, and pressing TAB twice lists the names that match.
 
 Give `/feed` the name or the number of a saved feed, or nothing at all for
 `morning`, which is the newest RTÉ Morning Ireland:
@@ -56,7 +54,7 @@ subcast> /feed 2
 subcast> /feed morning
 ```
 
-Keep a feed, or forget one, without leaving the shell:
+Keep a feed, or forget one:
 
 ```
 subcast> /add c4 https://www.youtube.com/@Channel4News
@@ -69,22 +67,6 @@ subcast> /remove c4
 `/add` takes the alias and the URL the feed is read from, with the same rules as
 `subcast <url> --add-feed --name <alias>`: a name that already means another URL
 is refused rather than quietly pointed elsewhere.
-
-Each command is the options it means, so `/feed c4` is
-`subcast --feed c4 --pick --subs`: the listing is printed, you choose from it,
-and what plays is transcribed. When a command finishes - playback included -
-the prompt comes back for the next one.
-
-Ctrl-C stops the command that is running and the prompt comes back, which is
-what you want after a stream you have heard enough of. `/quit`, or Ctrl-D, is
-how the shell is left; a signal that asks the run to end - `SIGTERM`, `SIGHUP` -
-ends it too.
-
-The shell reads its commands from standard input, so a pipe can drive it:
-
-```bash
-printf '/list\n/feed c4\n/quit\n' | subcast
-```
 
 A bare `subcast` used to play the newest Morning Ireland. A script that wants
 that asks for it: `subcast --no-pick` plays that feed's newest entry, and adding
@@ -178,25 +160,23 @@ To choose from it, print it and answer:
 subcast <url> --pick
 ```
 
-Type one number (`3`), several (`2,5-7`), `all`, or press Enter to stop. Press
-`r` to fetch the listing again; the menu is redrawn with what came back.
+On a terminal the Rich episode list is key-driven: arrows or `j`/`k` move,
+Enter plays the highlighted entry, Space picks entries for playback, and `d`
+marks an entry to download into the cache with its subtitles. Press `r` to
+fetch the listing again; press `q` to go back. A selection can mix playback and
+download: marked entries are kept beside what you play, so Subcast says
+`Cached: <path>` when the media is in the cache and `Subtitles ready: <path>`
+when the transcript is made, each while the run goes on. A run that only
+downloads opens no player.
 
-Put a `d` after a choice to download that entry into the cache with its
-subtitles instead of playing it:
-
-```
-Play which? [3, 5-7, 3d to download, all, r to refresh, Enter to stop] 2d,1
-```
-
-That keeps the second entry for later and plays the first. The keeping happens
-beside the playback - a marked entry does not delay what you play - so Subcast
-says `Cached: <path>` when the media is in the cache and `Subtitles ready:
-<path>` when the transcript is made, each while the run goes on. A run that
-only downloads opens no player.
+When input is not a terminal, type one number (`3`), several (`2,5-7`), `all`,
+or a `d` after a choice (`3d`) to mark it for download; Enter stops without
+playing anything.
 
 The menu opens on the listing the previous run fetched, so it appears at once,
-and refreshes it behind the menu. The numbers always mean what is on screen, so
-an answer cannot land on an entry that was not there when you typed it.
+and refreshes it behind the menu. The numbers and highlighted row always name
+what is on screen, so a choice cannot land on an entry that was not there when
+you made it.
 
 A menu shows the newest 30 entries. Change that for one run with `--limit N`, or
 for every run with `SUBSCAST_LIMIT`.

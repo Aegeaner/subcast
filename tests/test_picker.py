@@ -6,10 +6,12 @@ import re
 import sys
 import threading
 from collections.abc import Callable
+from io import StringIO
 
 import pytest
+from rich.console import Console
 
-from subcast import picker
+from subcast import picker, ui
 from subcast.background import Background
 from subcast.sources import Media
 
@@ -34,15 +36,9 @@ def listing(
 
 
 def test_a_listing_line_carries_the_duration_when_there_is_one():
-    assert (
-        picker.listing_line(3, media("A talk", 812.5))
-        == "    3. A talk  [13:32]"
-    )
+    assert picker.listing_line(3, media("A talk", 812.5)) == "    3. A talk  [13:32]"
 
-    assert (
-        picker.listing_line(12, media("A talk"))
-        == "   12. A talk"
-    )
+    assert picker.listing_line(12, media("A talk")) == "   12. A talk"
 
 
 def test_a_selection_names_entries_by_number_range_or_all():
@@ -141,10 +137,7 @@ def test_the_picker_says_which_entries_were_marked_for_download():
         tell=lambda line: None,
     )
 
-    assert [
-        (item.title, download)
-        for item, download in chosen
-    ] == [
+    assert [(item.title, download) for item, download in chosen] == [
         ("First", False),
         ("Second", True),
     ]
@@ -173,6 +166,77 @@ def test_stopping_chooses_nothing():
         )
         == []
     )
+
+
+def pressed(*keys: str) -> ui.KeyReader:
+    replies = iter(keys)
+
+    def read(timeout=None) -> str | None:
+        try:
+            return next(replies)
+        except StopIteration:
+            return "q"
+
+    return read
+
+
+def text_console() -> Console:
+    return Console(file=StringIO(), force_terminal=False, width=100)
+
+
+def test_key_picker_plays_the_highlighted_entry():
+    chosen = picker.choose_keys(
+        listing("First", "Second"),
+        keys=pressed(ui.DOWN, ui.ENTER),
+        console=text_console(),
+    )
+
+    assert [item.title for item, _download in chosen] == ["Second"]
+
+
+def test_key_picker_marks_entries_for_playback_and_cache():
+    chosen = picker.choose_keys(
+        listing("First", "Second"),
+        keys=pressed(ui.DOWN, "d", ui.UP, ui.SPACE, ui.ENTER),
+        console=text_console(),
+    )
+
+    assert [(item.title, download) for item, download in chosen] == [
+        ("First", False),
+        ("Second", True),
+    ]
+
+
+def test_key_picker_returns_nothing_on_q_and_leaves_on_ctrl_c():
+    assert (
+        picker.choose_keys(
+            listing("First", "Second"),
+            keys=pressed(ui.DOWN, "q"),
+            console=text_console(),
+        )
+        == []
+    )
+
+    def interrupt(timeout=None):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        picker.choose_keys(
+            listing("First"),
+            keys=interrupt,
+            console=text_console(),
+        )
+
+
+def test_key_picker_refreshes_the_listing():
+    chosen = picker.choose_keys(
+        listing("Old first"),
+        again=refresh_to(listing("New first", "New second")),
+        keys=pressed("r", None, ui.DOWN, ui.ENTER),
+        console=text_console(),
+    )
+
+    assert [item.title for item, _download in chosen] == ["New second"]
 
 
 def test_a_listing_with_nothing_in_it_asks_nothing():
@@ -278,21 +342,18 @@ class Terminal:
     def write(self, text: str) -> None:
 
         while text:
-
             up = UP.match(text)
 
             if up is not None:
-
                 self.row = max(0, self.row - int(up.group(1)))
-                text = text[up.end():]
+                text = text[up.end() :]
 
                 continue
 
             if text.startswith(CLEAR):
-
-                del self.rows[self.row][self.column:]
-                del self.rows[self.row + 1:]
-                text = text[len(CLEAR):]
+                del self.rows[self.row][self.column :]
+                del self.rows[self.row + 1 :]
+                text = text[len(CLEAR) :]
 
                 continue
 
@@ -302,18 +363,15 @@ class Terminal:
     def _character(self, character: str) -> None:
 
         if character == "\r":
-
             self.column = 0
 
             return
 
         if character == "\n":
-
             self.row += 1
             self.column = 0
 
             if self.row == len(self.rows):
-
                 self.rows.append([])
 
             return
@@ -321,15 +379,12 @@ class Terminal:
         line = self.rows[self.row]
 
         while len(line) < self.column:
-
             line.append(" ")
 
         if self.column < len(line):
-
             line[self.column] = character
 
         else:
-
             line.append(character)
 
         self.column += 1
@@ -342,7 +397,6 @@ class Terminal:
         rows = ["".join(line) for line in self.rows]
 
         while rows and not rows[-1]:
-
             rows.pop()
 
         return rows
@@ -362,13 +416,11 @@ def typed(
     def ask(prompt: str) -> str | None:
 
         if prompt:
-
             terminal.write(prompt)
 
         key = next(replies, None)
 
         if key is None:
-
             return None
 
         terminal.write(key + "\r\n")
@@ -437,9 +489,7 @@ def test_a_refreshed_listing_replaces_the_one_that_was_shown(monkeypatch):
 
     chosen = picker.choose(
         listing("An entry from last time"),
-        again=refresh_to(
-            listing("An entry from today", "Another from today")
-        ),
+        again=refresh_to(listing("An entry from today", "Another from today")),
         ask=typed(terminal, None, "1"),
         tell=print,
     )
@@ -449,10 +499,7 @@ def test_a_refreshed_listing_replaces_the_one_that_was_shown(monkeypatch):
         "    Refreshed: 2 item(s)",
         "    1. An entry from today",
         "    2. Another from today",
-        (
-            "Play which? [3, 5-7, 3d to download, all, r to refresh, "
-            "Enter to stop] 1"
-        ),
+        ("Play which? [3, 5-7, 3d to download, all, r to refresh, Enter to stop] 1"),
     ]
 
 
@@ -469,9 +516,7 @@ def test_a_refresh_takes_back_every_row_the_menu_wrote(monkeypatch):
 
     chosen = picker.choose(
         listing("An entry from last time", "Another from last time"),
-        again=fetching(
-            listing("An entry from today", "Another from today")
-        ),
+        again=fetching(listing("An entry from today", "Another from today")),
         ask=typed(terminal, None, "nonsense", None, "r", None, None, "1"),
         tell=print,
     )
@@ -481,10 +526,7 @@ def test_a_refresh_takes_back_every_row_the_menu_wrote(monkeypatch):
         "    Refreshed: 2 item(s)",
         "    1. An entry from today",
         "    2. Another from today",
-        (
-            "Play which? [3, 5-7, 3d to download, all, r to refresh, "
-            "Enter to stop] 1"
-        ),
+        ("Play which? [3, 5-7, 3d to download, all, r to refresh, Enter to stop] 1"),
     ]
 
 
