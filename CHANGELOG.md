@@ -8,6 +8,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A modern Rich browser for feeds and episodes.** On a terminal, subcast
+  opens a full-screen feed list with colour, arrow/j-k navigation, a help
+  overlay and a command entry. Choosing a feed opens its episodes in a
+  key-driven Rich menu: Space picks entries for playback, `d` marks entries
+  for the cache, `r` refreshes and `q` goes back. Pipes, redirected input and
+  injected readers keep the append-only line shell and typed selection.
+  (`ui.feed_menu`, `ui.Keys`, `ui.LiveScreen`, `picker.choose_keys`,
+  `shell.run_interactive`)
+
+- **Ctrl-C steps back one level in the shell.** In an episode, Ctrl-C stops
+  playback and returns to the same feed's episodes list; at that list, the next
+  Ctrl-C returns to the saved feed list. Outside a listing, Ctrl-C still ends
+  the run. (`cli.play_items`, `cli.INTERRUPTED_STATUSES`, `shell.run_command`)
+
 - **An item can be kept in the background, without watching it.** A `d` after a
   choice in the picker - `3d` from a feed or a channel's listing - downloads that
   entry into the cache and makes its subtitles there instead of playing it, and a
@@ -104,6 +118,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the OSD in particular.
 
 ### Changed
+
+- **Modern Python tooling and dependencies.** Runtime and development
+  dependencies are updated to their current releases, the minimum Python is
+  the latest dependency floor, Rich is the terminal UI dependency, and the
+  codebase uses standard `ruff check` and `ruff format` with the documented
+  lint profile. The project's domain language is in `GLOSSARY.md` and
+  architecture decisions are in `docs/adr/`.
 
 - **A window keeps naming what it plays, and draws its captions and its own
   controls bigger.** mpv's on-screen controller is the title bar of a window the

@@ -433,6 +433,14 @@ so the listings, the picker, the captions and the player are the ones that were
 already there, and a command cannot drift away from them
 (`shell.feed_arguments`).
 
+On a terminal the browser adds a modern screen on top of that same surface:
+`ui.feed_menu` draws the saved feeds with Rich and key navigation, and
+`picker.choose_keys` draws a feed's episodes with the same vocabulary. The
+screens are only used when input and output are terminals; a pipe, redirected
+input or an injected reader keeps the append-only line shell and typed
+selection, which is what scripts and tests drive (`ui.Keys`,
+`picker.choose`).
+
 TAB completes the name `/feed` is given, and what it completes from is the
 feeds file, read when TAB is pressed rather than kept beside it. A list held in
 memory would be a second copy of something the user changes from inside the
@@ -448,10 +456,12 @@ answer, a parse the options refuse - and the prompt comes back for the next one.
 Nothing a command does ends the shell.
 
 Ctrl-C is where that shows. In a session, Ctrl-C means "stop what you are
-doing", so playback stops - the player terminates mpv and clears the caption
-block on the way out, which is why the prompt that follows it is the prompt
-that was there before - and the shell reads the next command. A `SIGTERM` is
-the process being told to go away, so it arrives as its own exception
+doing", one level at a time. In an episode it stops playback - the player
+terminates mpv and clears the caption block on the way out - and returns to
+the same feed's episodes list, so another episode can be chosen without
+reopening the feed. At that list it leaves the feed and shows the saved feed
+list again. Outside a listing it still stops the run. A `SIGTERM` is the
+process being told to go away, so it arrives as its own exception
 (`cli.Stopped`) and is not caught: a shell that is told to leave leaves. The
 one thing Ctrl-C cannot be, in a shell, is an exit; `/quit` and Ctrl-D are.
 
@@ -462,6 +472,11 @@ shell is what a request for nothing looks like.
 
 ## Notes for maintainers
 
+- The domain language lives in `GLOSSARY.md`; architecture decisions that are
+  hard to reverse live in `docs/adr/`. Update them when the model changes.
+- `ui.py` owns terminal keys, Rich screens and the feed list. `picker.py` and
+  `shell.py` use its interface rather than each growing a second key reader or
+  alternate screen.
 - Sources are added on the source object, not beside it: the pipeline looks the
   capabilities up with `getattr`, and a module-level function is silently
   ignored. Publish each one as a method and test that the pipeline reaches it.
