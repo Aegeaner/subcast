@@ -48,12 +48,9 @@ def series_slug(
     The show a series URL names.
     """
 
-    match = SERIES_RE.search(
-        urlsplit(url).path
-    )
+    match = SERIES_RE.search(urlsplit(url).path)
 
     if match is None:
-
         raise RuntimeError(
             f"{url} is not a Bloomberg podcast; a series page is "
             "/podcasts/series/<name>"
@@ -72,7 +69,6 @@ def sized(
     """
 
     if not limit:
-
         return url
 
     joiner = "&" if "?" in url else "?"
@@ -95,8 +91,7 @@ class Bloomberg(FeedSource):
         parts = urlsplit(url)
 
         return (
-            parts.netloc.lower() in HOSTS
-            and SERIES_RE.search(parts.path) is not None
+            parts.netloc.lower() in HOSTS and SERIES_RE.search(parts.path) is not None
         )
 
     def feed_url(
@@ -110,11 +105,7 @@ class Bloomberg(FeedSource):
 
         slug = series_slug(url)
 
-        return feed_link(
-            fetch_text(
-                SHOW_URL.format(slug=slug)
-            )
-        )
+        return feed_link(fetch_text(SHOW_URL.format(slug=slug)))
 
     def feed_text(
         self,

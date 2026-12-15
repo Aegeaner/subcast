@@ -19,11 +19,7 @@ from subcast.sources.podcast import (
     parse_feed,
 )
 
-FIXTURE = (
-    Path(__file__).parent
-    / "fixtures"
-    / "podcast_feed.rss"
-)
+FIXTURE = Path(__file__).parent / "fixtures" / "podcast_feed.rss"
 
 
 def feed_text() -> str:
@@ -36,57 +32,39 @@ def test_a_feed_is_read_as_the_episodes_it_publishes():
 
     assert title == "Example Podcast"
 
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Episode One",
         "Episode Two",
         "Episode Three",
     ]
 
-    assert [
-        item.key
-        for item in items
-    ] == [
+    assert [item.key for item in items] == [
         "clip-1",
         "clip-2",
         "clip-4",
     ]
 
-    assert [
-        item.url
-        for item in items
-    ] == [
+    assert [item.url for item in items] == [
         "https://example.test/one.mp3",
         "https://example.test/two.m4a",
         "https://example.test/three.m4a",
     ]
 
     # "26:29", plain seconds and "01:02:03" are all lengths a feed states
-    assert [
-        item.duration
-        for item in items
-    ] == [
+    assert [item.duration for item in items] == [
         1589.0,
         1589.0,
         3723.0,
     ]
 
-    assert all(
-        item.kind == "audio" and item.stream is False
-        for item in items
-    )
+    assert all(item.kind == "audio" and item.stream is False for item in items)
 
 
 def test_an_item_with_nothing_to_play_is_not_an_episode():
     _title, items = parse_feed(feed_text())
 
     # a feed carries text posts and videos too
-    assert "A written post" not in [
-        item.title
-        for item in items
-    ]
+    assert "A written post" not in [item.title for item in items]
 
 
 def test_the_audio_is_the_enclosure_or_the_audio_media_content():
@@ -140,9 +118,7 @@ def test_a_feed_names_itself(monkeypatch):
         lambda url, session=None: feed_text(),
     )
 
-    assert SOURCE.listing_title(
-        "https://example.test/show.rss"
-    ) == "Example Podcast"
+    assert SOURCE.listing_title("https://example.test/show.rss") == "Example Podcast"
 
 
 def test_a_listing_reads_the_feed_it_was_pointed_at(monkeypatch):
@@ -216,8 +192,7 @@ def test_a_url_that_is_a_feed_is_recognised(
 def test_something_that_is_not_an_rss_feed_is_refused():
     with pytest.raises(RuntimeError) as error:
         parse_feed(
-            '<?xml version="1.0"?><feed><entry>'
-            "<title>Atom</title></entry></feed>"
+            '<?xml version="1.0"?><feed><entry><title>Atom</title></entry></feed>'
         )
 
     assert "RSS" in str(error.value)
@@ -236,16 +211,22 @@ def test_the_feed_a_page_links_is_taken_from_the_page():
     feed out of the page, which is what the page is for.
     """
 
-    assert feed_link(
-        '<link type="application/rss+xml" rel="alternate" '
-        'href="https://example.test/podcast.rss" />'
-    ) == "https://example.test/podcast.rss"
+    assert (
+        feed_link(
+            '<link type="application/rss+xml" rel="alternate" '
+            'href="https://example.test/podcast.rss" />'
+        )
+        == "https://example.test/podcast.rss"
+    )
 
     # the attributes are in whatever order the page writes them
-    assert feed_link(
-        '<link href="https://example.test/podcast.rss" '
-        'type="application/rss+xml" />'
-    ) == "https://example.test/podcast.rss"
+    assert (
+        feed_link(
+            '<link href="https://example.test/podcast.rss" '
+            'type="application/rss+xml" />'
+        )
+        == "https://example.test/podcast.rss"
+    )
 
 
 def test_a_page_that_links_no_feed_says_so():

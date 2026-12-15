@@ -41,19 +41,15 @@ def say(
     collect = getattr(_SINK, "collect", None)
 
     if collect is not None:
-
         if line and not progress:
-
             collect(line)
 
         return
 
     if progress:
-
         sys.stdout.write("\r" + line)
 
     else:
-
         sys.stdout.write(line + "\n")
 
     sys.stdout.flush()
@@ -75,11 +71,9 @@ def listening(
     _SINK.collect = collect
 
     try:
-
         yield
 
     finally:
-
         _SINK.collect = None
 
 
@@ -137,7 +131,6 @@ class Background(Generic[T]):
         """
 
         if self._thread is not None:
-
             return
 
         self._thread = threading.Thread(
@@ -150,16 +143,13 @@ class Background(Generic[T]):
     def _run(self) -> None:
 
         try:
-
             self._value = self._work()
 
         # Reported by whoever asked, not raised at them.
         except Exception as error:  # noqa: BLE001
-
             self._failure = str(error)
 
         finally:
-
             self._done.set()
 
     def done_yet(self) -> bool:
@@ -176,13 +166,9 @@ class Background(Generic[T]):
         """
 
         if self._failure is None:
-
             return None
 
-        return (
-            f"    {self.label} failed: {self._failure}; "
-            f"{self.aside}."
-        )
+        return f"    {self.label} failed: {self._failure}; {self.aside}."
 
     def wait(self) -> T | None:
         """

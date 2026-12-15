@@ -96,31 +96,22 @@ def payload(
     match = PAYLOAD_RE.search(html)
 
     if match is None:
-
-        raise RuntimeError(
-            "that BBC page carried no listing"
-        )
+        raise RuntimeError("that BBC page carried no listing")
 
     try:
-
         data = json.loads(match.group(1))
 
     except ValueError as error:
-
         raise RuntimeError(
-            "that BBC page carried a listing this cannot read: "
-            f"{error}"
+            f"that BBC page carried a listing this cannot read: {error}"
         ) from error
 
     props = (data.get("props") or {}).get("pageProps")
 
     if isinstance(props, dict):
-
         return props
 
-    raise RuntimeError(
-        "that BBC page carried no listing"
-    )
+    raise RuntimeError("that BBC page carried no listing")
 
 
 def node_of(
@@ -130,11 +121,7 @@ def node_of(
     The part of a payload that is the page's own contents.
     """
 
-    node = (
-        props.get("page") or {}
-    ).get(
-        props.get("pageKey") or ""
-    )
+    node = (props.get("page") or {}).get(props.get("pageKey") or "")
 
     return node if isinstance(node, dict) else {}
 
@@ -152,20 +139,15 @@ def page_items(
     programme each part of its day is.
     """
 
-    node = node_of(
-        payload(html)
-    )
+    node = node_of(payload(html))
 
     found: list[Media] = []
 
     contents = node.get("contents")
 
     if isinstance(contents, list):
-
         for card in contents:
-
             if not isinstance(card, dict):
-
                 continue
 
             item = episode_media(
@@ -175,23 +157,17 @@ def page_items(
             )
 
             if item is not None:
-
                 found.append(item)
 
     sections = node.get("sections")
 
     if isinstance(sections, list):
-
         for section in sections:
-
             if not isinstance(section, dict):
-
                 continue
 
             for card in section.get("content") or []:
-
                 if not isinstance(card, dict):
-
                     continue
 
                 item = directory_media(
@@ -200,18 +176,15 @@ def page_items(
                 )
 
                 if item is not None:
-
                     found.append(item)
 
     for entry in schedule_entries(node):
-
         item = schedule_media(
             entry,
             base,
         )
 
         if item is not None:
-
             found.append(item)
 
     return dedupe(found)
@@ -227,14 +200,12 @@ def episode_media(
     """
 
     if kind != EPISODE_TYPE:
-
         return None
 
     pid = str(model.get("id") or "").strip()
     path = str(model.get("path") or "").strip()
 
     if not pid or not path:
-
         return None
 
     return Media(
@@ -261,7 +232,6 @@ def directory_media(
     href = str(card.get("href") or "").strip()
 
     if not pid or not href:
-
         return None
 
     metadata = card.get("metadata")
@@ -297,15 +267,11 @@ def section_cards(
     cards: list[dict] = []
 
     for section in node.get("sections") or []:
-
         if not isinstance(section, dict):
-
             continue
 
         for card in (section.get("model") or {}).get("blocks") or []:
-
             if isinstance(card, dict):
-
                 cards.append(card)
 
     return cards
@@ -324,14 +290,8 @@ def schedule_entries(
     entries: list[dict] = []
 
     for card in section_cards(node):
-
         for entry in (card.get("model") or {}).get("blocks") or []:
-
-            if (
-                isinstance(entry, dict)
-                and isinstance(entry.get("episode"), dict)
-            ):
-
+            if isinstance(entry, dict) and isinstance(entry.get("episode"), dict):
                 entries.append(entry)
 
     return entries
@@ -356,7 +316,6 @@ def schedule_media(
     path = str(episode.get("path") or "").strip()
 
     if not pid or not path:
-
         return None
 
     return Media(
@@ -365,9 +324,7 @@ def schedule_media(
         title=schedule_title(entry) or pid,
         url=urljoin(base, path),
         kind="audio",
-        duration=iso_seconds(
-            str(episode.get("duration") or "")
-        ),
+        duration=iso_seconds(str(episode.get("duration") or "")),
         stream=False,
     )
 
@@ -386,11 +343,9 @@ def schedule_title(
     brand = entry.get("brand")
 
     if isinstance(brand, dict):
-
         title = str(brand.get("title") or "").strip()
 
         if title:
-
             return title
 
     return str(entry.get("title") or "").strip()
@@ -404,24 +359,13 @@ def card_duration(
     """
 
     for block in model.get("blocks") or []:
-
         if not isinstance(block, dict):
-
             continue
 
-        versions = (
-            block.get("model") or {}
-        ).get("versions")
+        versions = (block.get("model") or {}).get("versions")
 
-        if (
-            isinstance(versions, list)
-            and versions
-            and isinstance(versions[0], dict)
-        ):
-
-            return iso_seconds(
-                str(versions[0].get("duration") or "")
-            )
+        if isinstance(versions, list) and versions and isinstance(versions[0], dict):
+            return iso_seconds(str(versions[0].get("duration") or ""))
 
     return None
 
@@ -436,21 +380,15 @@ def iso_seconds(
     parts = text.strip().split(":")
 
     if len(parts) != 3:
-
         return None
 
     seconds = 0.0
 
     for part in parts:
-
         try:
-
-            seconds = seconds * 60 + float(
-                part.replace(",", ".")
-            )
+            seconds = seconds * 60 + float(part.replace(",", "."))
 
         except ValueError:
-
             return None
 
     return seconds if seconds > 0 else None
@@ -468,29 +406,20 @@ def page_title(
     page carries its own title, and a schedule the station it runs.
     """
 
-    node = node_of(
-        payload(html)
-    )
+    node = node_of(payload(html))
 
     contents = node.get("contents")
 
-    if (
-        isinstance(contents, list)
-        and contents
-        and isinstance(contents[0], dict)
-    ):
-
+    if isinstance(contents, list) and contents and isinstance(contents[0], dict):
         card = contents[0]
         model = card.get("model") or {}
 
         if str(card.get("type") or "") in OWN_CARD_TYPES:
-
             return str(model.get("title") or "").strip()
 
         brand = model.get("brand")
 
         if isinstance(brand, dict) and brand.get("title"):
-
             return str(brand["title"]).strip()
 
         return str(model.get("title") or "").strip()
@@ -498,17 +427,14 @@ def page_title(
     title = str(node.get("title") or "").strip()
 
     if title:
-
         return title
 
     # A schedules page names itself on the card the day runs under, which
     # is the station rather than the page.
     for card in section_cards(node):
-
         name = str(card.get("title") or "").strip()
 
         if name:
-
             return name
 
     return ""
@@ -522,12 +448,9 @@ def episode_id(
     lists them.
     """
 
-    match = AUDIO_RE.search(
-        urlsplit(url).path
-    )
+    match = AUDIO_RE.search(urlsplit(url).path)
 
     if match is None or match.group("kind").lower() != "play":
-
         return None
 
     return match.group("id")
@@ -540,9 +463,7 @@ def stream_url(
     The mp3 a version of an episode is served as.
     """
 
-    return STREAM_URL.format(
-        vpid=vpid
-    )
+    return STREAM_URL.format(vpid=vpid)
 
 
 def version_types(
@@ -552,10 +473,7 @@ def version_types(
     What a version says it is, so a type can be matched on.
     """
 
-    return [
-        str(one).strip().lower()
-        for one in version.get("types") or []
-    ]
+    return [str(one).strip().lower() for one in version.get("types") or []]
 
 
 def playable_version(
@@ -578,31 +496,23 @@ def playable_version(
     ]
 
     if not versions:
-
         return None
 
     chosen = next(
-        (
-            version
-            for version in versions
-            if PODCAST_TYPE in version_types(version)
-        ),
+        (version for version in versions if PODCAST_TYPE in version_types(version)),
         versions[0],
     )
 
     vpid = str(chosen.get("pid") or "").strip()
 
     if not vpid:
-
         return None
 
     duration = chosen.get("duration")
 
     return (
         vpid,
-        float(duration)
-        if isinstance(duration, (int, float))
-        else None,
+        float(duration) if isinstance(duration, (int, float)) else None,
     )
 
 
@@ -618,9 +528,7 @@ def dedupe(
     kept: list[Media] = []
 
     for item in items:
-
         if item.key in seen:
-
             continue
 
         seen.add(item.key)
@@ -660,10 +568,7 @@ class Bbc:
 
         parts = urlsplit(url)
 
-        return (
-            parts.netloc.lower() in HOSTS
-            and AUDIO_RE.search(parts.path) is not None
-        )
+        return parts.netloc.lower() in HOSTS and AUDIO_RE.search(parts.path) is not None
 
     def episodes(
         self,
@@ -671,18 +576,11 @@ class Bbc:
         limit: int | None = None,
     ) -> list[Media]:
 
-        match = AUDIO_RE.search(
-            urlsplit(url).path
-        )
+        match = AUDIO_RE.search(urlsplit(url).path)
 
-        kind = (
-            match.group("kind").lower()
-            if match
-            else ""
-        )
+        kind = match.group("kind").lower() if match else ""
 
         if kind not in ("brand", "series"):
-
             # A category carries its whole directory and one episode is
             # one item: neither is paged.
             return take(
@@ -718,12 +616,7 @@ class Bbc:
         page = 0
 
         while True:
-
-            html = fetch_text(
-                page_url(url, page)
-                if page
-                else url
-            )
+            html = fetch_text(page_url(url, page) if page else url)
 
             found = page_items(
                 html,
@@ -733,16 +626,11 @@ class Bbc:
             merged = dedupe(items + found)
 
             if len(merged) == len(items):
-
                 return items
 
             items = merged
 
-            if (
-                limit
-                and len(items) >= limit
-            ) or len(found) < PAGE_SIZE:
-
+            if (limit and len(items) >= limit) or len(found) < PAGE_SIZE:
                 return items
 
             page += 1
@@ -767,7 +655,6 @@ class Bbc:
         pid = episode_id(page)
 
         if pid is None:
-
             pid = self.newest_episode(page)
 
         programme = self.programme(pid)
@@ -775,7 +662,6 @@ class Bbc:
         version = playable_version(programme)
 
         if version is None:
-
             raise RuntimeError(
                 f"BBC lists no playable version of {pid} ({page}); "
                 "an episode it no longer offers audio for plays nothing"
@@ -803,28 +689,17 @@ class Bbc:
         """
 
         try:
-
-            document = json.loads(
-                fetch_text(
-                    PROGRAMME_API.format(pid=pid)
-                )
-            )
+            document = json.loads(fetch_text(PROGRAMME_API.format(pid=pid)))
 
         except ValueError as error:
-
-            raise RuntimeError(
-                f"BBC returned nothing readable for {pid}"
-            ) from error
+            raise RuntimeError(f"BBC returned nothing readable for {pid}") from error
 
         programme = document.get("programme")
 
         if isinstance(programme, dict):
-
             return programme
 
-        raise RuntimeError(
-            f"BBC has no episode {pid}"
-        )
+        raise RuntimeError(f"BBC has no episode {pid}")
 
     def newest_episode(
         self,
@@ -839,16 +714,12 @@ class Bbc:
             fetch_text(url),
             url,
         ):
-
             pid = episode_id(item.url)
 
             if pid:
-
                 return pid
 
-        raise RuntimeError(
-            f"{url} lists no episode to play"
-        )
+        raise RuntimeError(f"{url} lists no episode to play")
 
     def listing_title(
         self,
@@ -858,15 +729,10 @@ class Bbc:
         What a page calls what it lists, for a feed saved under its name.
         """
 
-        title = page_title(
-            fetch_text(url)
-        )
+        title = page_title(fetch_text(url))
 
         if not title:
-
-            raise RuntimeError(
-                f"{url} does not name what it lists"
-            )
+            raise RuntimeError(f"{url} does not name what it lists")
 
         return title
 

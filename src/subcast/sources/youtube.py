@@ -130,28 +130,22 @@ class Youtube:
         split = urlsplit(url)
 
         if split.hostname == "youtu.be":
-
             return split.path.strip("/").split("/")[0] or None
 
         if split.hostname not in HOSTS:
-
             return None
 
-        parts = [
-            part
-            for part in split.path.split("/")
-            if part
-        ]
+        parts = [part for part in split.path.split("/") if part]
 
         if parts[:1] != ["watch"]:
-
             return None
 
-        return dict(
-            part.split("=", 1)
-            for part in split.query.split("&")
-            if "=" in part
-        ).get("v") or None
+        return (
+            dict(
+                part.split("=", 1) for part in split.query.split("&") if "=" in part
+            ).get("v")
+            or None
+        )
 
     def caption_file(
         self,
@@ -170,7 +164,6 @@ class Youtube:
         """
 
         if not yt_dlp_available():
-
             raise RuntimeError(MISSING_MESSAGE)
 
         dest_stem.parent.mkdir(
@@ -195,21 +188,15 @@ class Youtube:
             ]
         )
 
-        written = sorted(
-            dest_stem.parent.glob(
-                f"{dest_stem.name}*.vtt"
-            )
-        )
+        written = sorted(dest_stem.parent.glob(f"{dest_stem.name}*.vtt"))
 
         if written:
-
             return written[0]
 
         # Nothing written is either "this video has no track in that
         # language" - the caller has its own message for that - or
         # yt-dlp failing, which it should say out loud.
         if completed.returncode != 0:
-
             raise RuntimeError(
                 f"yt-dlp could not fetch the captions for {url}: "
                 f"{_stderr_tail(completed)}"
@@ -237,19 +224,14 @@ class Youtube:
         title = payload.get("title")
 
         if not isinstance(title, str) or not title.strip():
-
-            raise RuntimeError(
-                f"{url} does not name a playlist or channel"
-            )
+            raise RuntimeError(f"{url} does not name a playlist or channel")
 
         named = title.strip()
 
         for tail in LISTING_TAILS:
-
             suffix = f" - {tail.title()}"
 
             if named.lower().endswith(suffix.lower()):
-
                 return named[: -len(suffix)].strip() or named
 
         return named
@@ -293,7 +275,6 @@ def yt_dlp_json(
     """
 
     if not yt_dlp_available():
-
         raise RuntimeError(MISSING_MESSAGE)
 
     command = [
@@ -307,11 +288,9 @@ def yt_dlp_json(
     ]
 
     if flat:
-
         command.append("--flat-playlist")
 
     if limit:
-
         command.extend(
             [
                 "--playlist-end",
@@ -324,27 +303,18 @@ def yt_dlp_json(
     completed = _run(command)
 
     if completed.returncode != 0:
-
-        raise RuntimeError(
-            f"yt-dlp failed for {url}: {_stderr_tail(completed)}"
-        )
+        raise RuntimeError(f"yt-dlp failed for {url}: {_stderr_tail(completed)}")
 
     try:
-
         payload = json.loads(completed.stdout)
 
     except ValueError as error:
-
         raise RuntimeError(
-            f"yt-dlp returned no JSON for {url}: "
-            f"{_stderr_tail(completed)}"
+            f"yt-dlp returned no JSON for {url}: {_stderr_tail(completed)}"
         ) from error
 
     if not isinstance(payload, dict):
-
-        raise TypeError(
-            f"yt-dlp returned no video for {url}"
-        )
+        raise TypeError(f"yt-dlp returned no video for {url}")
 
     return payload
 
@@ -362,31 +332,20 @@ def flatten_url(
 
     split = urlsplit(url)
 
-    parts = [
-        part
-        for part in split.path.split("/")
-        if part
-    ]
+    parts = [part for part in split.path.split("/") if part]
 
     if not parts:
-
         return url
 
     if parts[-1].lower() in LISTING_TAILS:
-
         return url
 
     root = parts[0].lower()
 
-    if not (
-        root.startswith("@")
-        or root in LISTING_ROOTS
-    ):
-
+    if not (root.startswith("@") or root in LISTING_ROOTS):
         return url
 
     if root in LISTING_ROOTS and len(parts) < 2:
-
         return url
 
     return urlunsplit(
@@ -414,27 +373,22 @@ def parse_entries(
     entries = payload.get("entries")
 
     if not isinstance(entries, list):
-
         entries = [payload]
 
     found: list[Media] = []
 
     for entry in entries:
-
         if not isinstance(entry, dict):
-
             continue
 
         media = _entry_media(entry)
 
         if media is None:
-
             continue
 
         found.append(media)
 
         if limit and len(found) >= limit:
-
             break
 
     return found
@@ -457,11 +411,7 @@ def parse_media(
         title=payload.get("title") or "Untitled",
         url=payload.get("webpage_url") or f"{WATCH_URL}{video_id}",
         kind="video",
-        duration=(
-            None
-            if live
-            else _seconds(payload.get("duration"))
-        ),
+        duration=(None if live else _seconds(payload.get("duration"))),
         stream=True,
         captions=_choose_captions(payload),
         segments=_chapters(payload),
@@ -482,7 +432,6 @@ def _live(
     """
 
     if payload.get("is_live"):
-
         return True
 
     return payload.get("live_status") == "is_live"
@@ -498,7 +447,6 @@ def _entry_media(
     video_id = entry.get("id")
 
     if not video_id:
-
         return None
 
     if entry.get("_type") not in (
@@ -506,17 +454,13 @@ def _entry_media(
         "video",
         "url",
     ):
-
         return None
 
     return Media(
         source=NAME,
         key=str(video_id),
         title=entry.get("title") or "Untitled",
-        url=(
-            entry.get("webpage_url")
-            or f"{WATCH_URL}{video_id}"
-        ),
+        url=(entry.get("webpage_url") or f"{WATCH_URL}{video_id}"),
         kind="video",
         duration=_seconds(entry.get("duration")),
         stream=True,
@@ -534,21 +478,17 @@ def _chapters(
     published = payload.get("chapters")
 
     if not isinstance(published, list):
-
         return ()
 
     found: list[Segment] = []
 
     for chapter in published:
-
         if not isinstance(chapter, dict):
-
             continue
 
         title = chapter.get("title")
 
         if not title:
-
             continue
 
         found.append(
@@ -579,17 +519,14 @@ def _choose_captions(
         "subtitles",
         "automatic_captions",
     ):
-
         tracks = payload.get(field)
 
         if not isinstance(tracks, dict):
-
             continue
 
         language = _choose_language(tracks)
 
         if language is None:
-
             continue
 
         caption = _choose_format(
@@ -598,7 +535,6 @@ def _choose_captions(
         )
 
         if caption is None:
-
             continue
 
         native = _native_caption(
@@ -607,7 +543,6 @@ def _choose_captions(
         )
 
         if native is None:
-
             return (caption,)
 
         return (caption, native)
@@ -625,13 +560,10 @@ def _native_caption(
     """
 
     if not _translated(chosen.url):
-
         return None
 
     for language, formats in tracks.items():
-
         if language == chosen.language:
-
             continue
 
         caption = _choose_format(
@@ -640,7 +572,6 @@ def _native_caption(
         )
 
         if caption is not None and not _translated(caption.url):
-
             return caption
 
     return None
@@ -666,17 +597,13 @@ def _choose_language(
     """
 
     if not tracks:
-
         return None
 
     if "en" in tracks:
-
         return "en"
 
     for language in tracks:
-
         if language.lower().startswith("en"):
-
             return language
 
     return next(iter(tracks))
@@ -695,17 +622,13 @@ def _choose_format(
     """
 
     if not isinstance(formats, list):
-
         return None
 
     usable = [
-        entry
-        for entry in formats
-        if isinstance(entry, dict) and entry.get("url")
+        entry for entry in formats if isinstance(entry, dict) and entry.get("url")
     ]
 
     if not usable:
-
         return None
 
     chosen = min(
@@ -715,11 +638,7 @@ def _choose_format(
 
     # An entry that is already WebVTT is used as it is; anything else is
     # the same URL asked for WebVTT.
-    url = (
-        chosen["url"]
-        if chosen.get("ext") == "vtt"
-        else as_vtt(chosen["url"])
-    )
+    url = chosen["url"] if chosen.get("ext") == "vtt" else as_vtt(chosen["url"])
 
     return Captions(
         language=language,
@@ -776,7 +695,6 @@ def _seconds(
         value,
         (int, float),
     ):
-
         return float(value)
 
     return None
@@ -792,7 +710,6 @@ def audio_download(
     """
 
     if not yt_dlp_available():
-
         raise RuntimeError(MISSING_MESSAGE)
 
     dest_stem.parent.mkdir(
@@ -814,19 +731,13 @@ def audio_download(
 
     written = [
         path
-        for path in sorted(
-            dest_stem.parent.glob(
-                f"{dest_stem.name}.*"
-            )
-        )
+        for path in sorted(dest_stem.parent.glob(f"{dest_stem.name}.*"))
         if path.suffix != ".part"
     ]
 
     if completed.returncode != 0 or not written:
-
         raise RuntimeError(
-            f"yt-dlp could not download {url}: "
-            f"{_stderr_tail(completed)}"
+            f"yt-dlp could not download {url}: {_stderr_tail(completed)}"
         )
 
     return written[0]
@@ -842,7 +753,6 @@ def media_download(
     """
 
     if not yt_dlp_available():
-
         raise RuntimeError(MISSING_MESSAGE)
 
     dest_stem.parent.mkdir(
@@ -869,19 +779,13 @@ def media_download(
 
     written = [
         path
-        for path in sorted(
-            dest_stem.parent.glob(
-                f"{dest_stem.name}.*"
-            )
-        )
+        for path in sorted(dest_stem.parent.glob(f"{dest_stem.name}.*"))
         if path.suffix not in (".part", ".vtt", ".srt")
     ]
 
     if completed.returncode != 0 or not written:
-
         raise RuntimeError(
-            f"yt-dlp could not download {url}: "
-            f"{_stderr_tail(completed)}"
+            f"yt-dlp could not download {url}: {_stderr_tail(completed)}"
         )
 
     return written[0]
@@ -896,7 +800,6 @@ def _run(
     """
 
     try:
-
         return subprocess.run(
             command,
             capture_output=True,
@@ -905,7 +808,6 @@ def _run(
         )
 
     except FileNotFoundError as error:
-
         raise RuntimeError(MISSING_MESSAGE) from error
 
 
@@ -917,13 +819,10 @@ def _stderr_tail(
     """
 
     lines = [
-        line.strip()
-        for line in (completed.stderr or "").splitlines()
-        if line.strip()
+        line.strip() for line in (completed.stderr or "").splitlines() if line.strip()
     ]
 
     if lines:
-
         return lines[-1]
 
     return f"exit code {completed.returncode}"

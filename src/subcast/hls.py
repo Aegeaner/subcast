@@ -112,31 +112,24 @@ def parse(
     duration: float | None = None
 
     for raw in text.splitlines():
-
         line = raw.strip()
 
         if not line:
-
             continue
 
         if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
-
             sequence = _count(line.split(":", 1)[1])
 
         elif line.startswith("#EXT-X-MAP:"):
-
             init = urljoin(url, _attribute(line, "URI"))
 
         elif line.startswith("#EXTINF:"):
-
             duration = _number(line.split(":", 1)[1].split(",")[0])
 
         elif line.startswith("#EXT-X-ENDLIST"):
-
             ended = True
 
         elif not line.startswith("#") and duration is not None:
-
             segments.append(
                 Segment(
                     sequence=sequence + len(segments),
@@ -163,7 +156,6 @@ def _get(
     """
 
     try:
-
         response = requests.get(
             url,
             timeout=TIMEOUT,
@@ -171,15 +163,12 @@ def _get(
         )
 
     except requests.RequestException as error:
-
         raise Unavailable(str(error)) from error
 
     if response.status_code in EXPIRED:
-
         raise Expired(f"it answered {response.status_code}")
 
     if response.status_code != 200:
-
         raise Unavailable(f"it answered {response.status_code}")
 
     return response.content
@@ -190,11 +179,9 @@ def _number(
 ) -> float:
 
     try:
-
         return float(value.strip())
 
     except ValueError as error:
-
         raise Unavailable(f"it does not say what {value!r} means") from error
 
 
@@ -208,7 +195,6 @@ def _count(
     number = _number(value)
 
     if number != int(number):
-
         raise Unavailable(f"it does not say what {value!r} means")
 
     return int(number)
@@ -223,11 +209,9 @@ def _attribute(
     """
 
     for part in line.split(":", 1)[1].split(","):
-
         key, _sep, value = part.partition("=")
 
         if key.strip().upper() == name:
-
             return value.strip().strip('"')
 
     return ""

@@ -72,9 +72,7 @@ def test_extension_from_content_type_or_url(
 
 
 def test_filenames_lose_illegal_characters():
-    assert sanitize_filename('Morning/Ireland: "live"') == (
-        "Morning_Ireland_ _live"
-    )
+    assert sanitize_filename('Morning/Ireland: "live"') == ("Morning_Ireland_ _live")
     assert sanitize_filename("   spaced   out   ") == "spaced out"
     assert sanitize_filename("...") == "episode"
     assert len(sanitize_filename("x" * 400)) == 180
@@ -115,7 +113,6 @@ def test_an_interrupted_download_leaves_nothing_behind(
     )
 
     with pytest.raises(KeyboardInterrupt):
-
         media.download_audio(
             "https://example.test/x.mp3",
             tmp_path / "key",

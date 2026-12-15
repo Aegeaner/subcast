@@ -14,11 +14,7 @@ from subcast.sources.youtube import Youtube
 SKY = "https://www.youtube.com/@SkyNews"
 BBC = "https://www.youtube.com/@BBCNews"
 
-FEED = (
-    Path(__file__).parent
-    / "fixtures"
-    / "podcast_feed.rss"
-)
+FEED = Path(__file__).parent / "fixtures" / "podcast_feed.rss"
 
 
 def in_config_dir(
@@ -44,9 +40,7 @@ def test_a_feed_survives_to_the_next_run(
 
     feeds.add("sky", SKY)
 
-    assert feeds.load() == [
-        feeds.Feed(name="sky", url=SKY)
-    ]
+    assert feeds.load() == [feeds.Feed(name="sky", url=SKY)]
 
 
 def test_no_usable_feeds_file_means_no_feeds(
@@ -84,9 +78,7 @@ def test_a_name_that_means_another_url_is_refused(
 
     assert "already points at" in str(error.value)
 
-    assert feeds.load() == [
-        feeds.Feed(name="sky", url=SKY)
-    ]
+    assert feeds.load() == [feeds.Feed(name="sky", url=SKY)]
 
 
 def test_a_name_is_freed_by_removing_the_feed(
@@ -99,9 +91,7 @@ def test_a_name_is_freed_by_removing_the_feed(
     feeds.remove("sky")
     feeds.add("sky", BBC)
 
-    assert feeds.load() == [
-        feeds.Feed(name="sky", url=BBC)
-    ]
+    assert feeds.load() == [feeds.Feed(name="sky", url=BBC)]
 
 
 def test_the_same_url_under_its_own_name_is_not_a_conflict(
@@ -113,9 +103,7 @@ def test_the_same_url_under_its_own_name_is_not_a_conflict(
     feeds.add("sky", SKY)
     feeds.add("sky", SKY)
 
-    assert feeds.load() == [
-        feeds.Feed(name="sky", url=SKY)
-    ]
+    assert feeds.load() == [feeds.Feed(name="sky", url=SKY)]
 
 
 def test_a_name_is_tried_before_a_number(
@@ -182,13 +170,11 @@ def test_a_feed_says_which_source_reads_its_url():
 
     assert feeds.source_of(SKY) == "youtube"
 
-    assert feeds.source_of(
-        "https://www.rte.ie/radio/radio1/this-week/"
-    ) == "rte"
+    assert feeds.source_of("https://www.rte.ie/radio/radio1/this-week/") == "rte"
 
-    assert feeds.source_of(
-        "https://podcasts.files.bbci.co.uk/p02nq0gn.rss"
-    ) == "podcast"
+    assert (
+        feeds.source_of("https://podcasts.files.bbci.co.uk/p02nq0gn.rss") == "podcast"
+    )
 
     assert feeds.source_of("https://example.test/listings/9") == ""
 
@@ -246,9 +232,10 @@ def test_a_programme_names_a_feed_after_itself(
 
     monkeypatch.setattr(Rte, "listing_title", named)
 
-    assert feeds.title_for(
-        "https://www.rte.ie/radio/radio1/example-show/"
-    ) == "Example Show"
+    assert (
+        feeds.title_for("https://www.rte.ie/radio/radio1/example-show/")
+        == "Example Show"
+    )
 
 
 def test_a_podcast_feed_is_saved_under_its_own_name(

@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
@@ -116,7 +117,6 @@ def retry_load_error(
     status = play()
 
     if status != LOAD_ERROR:
-
         return status
 
     print(
@@ -132,15 +132,10 @@ def mpv_path() -> str:
     Absolute path to mpv, or a RuntimeError explaining it is missing.
     """
 
-    mpv = shutil.which(
-        "mpv"
-    )
+    mpv = shutil.which("mpv")
 
     if not mpv:
-
-        raise RuntimeError(
-            "mpv was not found in PATH."
-        )
+        raise RuntimeError("mpv was not found in PATH.")
 
     return mpv
 
@@ -160,23 +155,14 @@ class Positions:
         resume: bool = True,
     ) -> None:
 
-        self.path = stem.with_suffix(
-            ".position"
-        )
+        self.path = stem.with_suffix(".position")
 
-        self.start = (
-            self._read()
-            if resume
-            else 0.0
-        )
+        self.start = self._read() if resume else 0.0
 
     def _read(self) -> float:
 
         try:
-
-            seconds = float(
-                self.path.read_text().strip()
-            )
+            seconds = float(self.path.read_text().strip())
 
         except (OSError, ValueError):
             return 0.0
@@ -194,38 +180,26 @@ class Positions:
         reaching the end should not resume at the credits next time.
         """
 
-        if eof or (
-            duration
-            and seconds >= duration - FINISHED_SECONDS
-        ):
-
+        if eof or (duration and seconds >= duration - FINISHED_SECONDS):
             self.clear()
             return
 
         try:
-
             self.path.parent.mkdir(
                 parents=True,
                 exist_ok=True,
             )
 
-            self.path.write_text(
-                f"{max(seconds, 0.0):.1f}\n"
-            )
+            self.path.write_text(f"{max(seconds, 0.0):.1f}\n")
 
         except OSError:
-
             # Forgetting where you are is a poor reason to stop playing.
             pass
 
     def clear(self) -> None:
 
-        try:
-
+        with suppress(OSError):
             self.path.unlink()
-
-        except OSError:
-            pass
 
 
 def start_arguments(
@@ -236,12 +210,9 @@ def start_arguments(
     """
 
     if positions is None or positions.start <= 0:
-
         return []
 
-    return [
-        f"--start={positions.start:.1f}"
-    ]
+    return [f"--start={positions.start:.1f}"]
 
 
 class Ipc:
@@ -249,13 +220,9 @@ class Ipc:
 
     def __init__(self, path: Path) -> None:
 
-        self.socket = socket.socket(
-            socket.AF_UNIX
-        )
+        self.socket = socket.socket(socket.AF_UNIX)
 
-        self.socket.connect(
-            str(path)
-        )
+        self.socket.connect(str(path))
 
         self.buffer = b""
         self.request_id = 0
@@ -276,12 +243,9 @@ class Ipc:
         into no-ops.
         """
 
-        message = self._request(
-            ["get_property", name]
-        )
+        message = self._request(["get_property", name])
 
         if message is None or message.get("error") not in (None, "success"):
-
             return None
 
         return message.get("data")
@@ -291,18 +255,14 @@ class Ipc:
         Run a command, returning what mpv said went wrong, or None.
         """
 
-        message = self._request(
-            list(command)
-        )
+        message = self._request(list(command))
 
         if message is None:
-
             return "mpv is not answering"
 
         error = message.get("error")
 
         if error in (None, "success"):
-
             return None
 
         return str(error)
@@ -317,11 +277,7 @@ class Ipc:
         }
 
         try:
-            self.socket.sendall(
-                (
-                    json.dumps(request) + "\n"
-                ).encode()
-            )
+            self.socket.sendall((json.dumps(request) + "\n").encode())
 
         except OSError:
             # mpv is on its way out. The question has no answer worth
@@ -330,7 +286,6 @@ class Ipc:
             return None
 
         while True:
-
             line = self._read_line()
 
             if line is None:
@@ -342,10 +297,7 @@ class Ipc:
             except ValueError:
                 continue
 
-            if (
-                message.get("request_id")
-                == self.request_id
-            ):
+            if message.get("request_id") == self.request_id:
                 return message
 
             # Not this request's answer: mpv sent something of its own -
@@ -374,9 +326,7 @@ class Ipc:
         deadline = time.monotonic() + max(timeout, 0.0)
 
         while True:
-
             if self._events:
-
                 found = self._events
                 self._events = []
 
@@ -385,7 +335,6 @@ class Ipc:
             remaining = deadline - time.monotonic()
 
             if remaining <= 0:
-
                 return []
 
             readable, _, _ = select.select(
@@ -396,13 +345,11 @@ class Ipc:
             )
 
             if not readable:
-
                 return []
 
             line = self._read_line()
 
             if line is None:
-
                 return []
 
             try:
@@ -419,20 +366,13 @@ class Ipc:
         """
 
         if message.get("event") != "client-message":
-
             return
 
-        self._events.append(
-            [
-                str(argument)
-                for argument in message.get("args") or []
-            ]
-        )
+        self._events.append([str(argument) for argument in message.get("args") or []])
 
     def _read_line(self) -> str | None:
 
         while b"\n" not in self.buffer:
-
             try:
                 chunk = self.socket.recv(4096)
 
@@ -444,9 +384,7 @@ class Ipc:
 
             self.buffer += chunk
 
-        line, _, self.buffer = (
-            self.buffer.partition(b"\n")
-        )
+        line, _, self.buffer = self.buffer.partition(b"\n")
 
         return line.decode(
             "utf-8",
@@ -455,11 +393,8 @@ class Ipc:
 
     def close(self) -> None:
 
-        try:
+        with suppress(OSError):
             self.socket.close()
-
-        except OSError:
-            pass
 
 
 def connect(
@@ -473,9 +408,7 @@ def connect(
     deadline = time.monotonic() + timeout
 
     while time.monotonic() < deadline:
-
         if socket_path.exists():
-
             try:
                 return Ipc(socket_path)
 
@@ -496,11 +429,7 @@ def socket_directory() -> Path:
     earlier run must not be mistaken for this run's mpv.
     """
 
-    return Path(
-        tempfile.mkdtemp(
-            prefix="subcast-"
-        )
-    )
+    return Path(tempfile.mkdtemp(prefix="subcast-"))
 
 
 class CacheKey:
@@ -532,7 +461,6 @@ class CacheKey:
         self._work = work
 
         if work is None or work.press is None:
-
             return
 
         problem = client.command(
@@ -542,7 +470,6 @@ class CacheKey:
         )
 
         if problem is not None:
-
             print(
                 f"    mpv would not bind {CACHE_KEY} ({problem}); "
                 "what plays cannot be cached with a key.",
@@ -564,7 +491,6 @@ class CacheKey:
         """
 
         if self._work is None:
-
             time.sleep(seconds)
 
             return False
@@ -573,7 +499,6 @@ class CacheKey:
         deadline = time.monotonic() + seconds
 
         while True:
-
             step = max(
                 min(
                     deadline - time.monotonic(),
@@ -583,28 +508,22 @@ class CacheKey:
             )
 
             if self._work.press is not None:
-
                 for message in self._client.messages(step):
-
                     if message[:1] == [CACHE_MESSAGE]:
-
                         # The press says a line of its own - what became of
                         # it - and the block has to be drawn again over it.
                         self._work.press()
                         said = True
 
             elif step > 0:
-
                 time.sleep(step)
 
             for line in self._work.notes():
-
                 say(line)
 
                 said = True
 
             if time.monotonic() >= deadline:
-
                 return said
 
 
@@ -645,11 +564,7 @@ def run_mpv(
 
     return retry_load_error(
         play,
-        again=(
-            refresh
-            if rebuild is not None
-            else None
-        ),
+        again=(refresh if rebuild is not None else None),
     )
 
 
@@ -661,7 +576,6 @@ def _run_once(
 ) -> int:
 
     if positions is None and subtitles is None and cache is None:
-
         return subprocess.run(
             command,
             check=False,
@@ -677,9 +591,7 @@ def _run_once(
         *start_arguments(positions),
     ]
 
-    process = subprocess.Popen(
-        command
-    )
+    process = subprocess.Popen(command)
 
     try:
         return follow(
@@ -691,7 +603,6 @@ def _run_once(
         )
 
     finally:
-
         if process.poll() is None:
             process.terminate()
 
@@ -717,13 +628,11 @@ def attach_subtitles(
     """
 
     if not subtitles.done_yet():
-
         return False
 
     failure = subtitles.failure_message()
 
     if failure is not None:
-
         print(failure, flush=True)
 
         return True
@@ -731,7 +640,6 @@ def attach_subtitles(
     prepared = subtitles.value()
 
     if prepared is None:
-
         return True
 
     problem = client.command(
@@ -743,9 +651,7 @@ def attach_subtitles(
     # A refusal this early is mpv not being ready rather than the file
     # being wrong (see ATTACH_TRIES), so the same file is offered again.
     for _attempt in range(ATTACH_TRIES - 1):
-
         if problem is None:
-
             break
 
         time.sleep(ATTACH_PAUSE)
@@ -757,7 +663,6 @@ def attach_subtitles(
         )
 
     if problem is not None:
-
         print(
             f"    mpv would not take the subtitles ({problem}).",
             flush=True,
@@ -779,7 +684,6 @@ def settled_live(
     """
 
     if not subtitles.done_yet():
-
         return None
 
     value = subtitles.value()
@@ -824,33 +728,25 @@ class LiveView:
         the captions over when there are new ones.
         """
 
-        edge = self.client.get(
-            "demuxer-cache-time"
-        )
+        edge = self.client.get("demuxer-cache-time")
 
-        position = self.client.get(
-            "time-pos"
-        )
+        position = self.client.get("time-pos")
 
         seen = edge if edge is not None else position
 
         if seen is not None:
-
             self.live.sample(
                 time.monotonic(),
                 float(seen),
             )
 
         for note in self.live.take_notes():
-
             print(note, flush=True)
 
         if not self.reported:
-
             failure = self.live.failure_message()
 
             if failure is not None:
-
                 self.reported = True
 
                 print(failure, flush=True)
@@ -858,29 +754,22 @@ class LiveView:
         revision = self.live.revision()
 
         if revision == self.revision:
-
             return
 
         self.revision = revision
 
         if revision == 0:
-
             # Nothing has been said yet, so there is no file to hand over.
             return
 
         if self.attached:
-
-            problem = self.client.command(
-                "sub-reload"
-            )
+            problem = self.client.command("sub-reload")
 
             if problem is None:
-
                 return
 
             print(
-                "    mpv would not read the live captions again "
-                f"({problem}).",
+                f"    mpv would not read the live captions again ({problem}).",
                 flush=True,
             )
 
@@ -893,7 +782,6 @@ class LiveView:
         )
 
         if problem is None:
-
             self.attached = True
 
             return
@@ -921,9 +809,7 @@ def follow(
     in it and reloaded each time it grows.
     """
 
-    client = connect(
-        socket_path
-    )
+    client = connect(socket_path)
 
     if client is None:
         return process.wait()
@@ -935,17 +821,11 @@ def follow(
     view: LiveView | None = None
 
     try:
-
         while process.poll() is None:
-
             if positions is not None:
-
-                seconds = client.get(
-                    "time-pos"
-                )
+                seconds = client.get("time-pos")
 
                 if seconds is not None:
-
                     positions.update(
                         float(seconds),
                         client.get("duration"),
@@ -953,35 +833,26 @@ def follow(
                     )
 
             if view is not None:
-
                 view.pass_over()
 
             elif waiting:
-
-                live = settled_live(
-                    subtitles
-                )
+                live = settled_live(subtitles)
 
                 if live is None:
-
                     waiting = not attach_subtitles(
                         client,
                         subtitles,
                     )
 
                 else:
-
                     waiting = False
                     view = LiveView(client, live)
 
             key.wait(
-                SUBTITLES_POLL_SECONDS
-                if waiting or view is not None
-                else SAVE_SECONDS
+                SUBTITLES_POLL_SECONDS if waiting or view is not None else SAVE_SECONDS
             )
 
         if waiting:
-
             attach_subtitles(
                 client,
                 subtitles,
@@ -990,7 +861,6 @@ def follow(
         return process.returncode
 
     finally:
-
         client.close()
 
 
@@ -1014,10 +884,7 @@ def stream_arguments(
     arguments = ["--ytdl=no"]
 
     if streams.video is not None and streams.audio is not None:
-
-        arguments.append(
-            f"--audio-file={streams.audio}"
-        )
+        arguments.append(f"--audio-file={streams.audio}")
 
     return arguments
 
@@ -1035,15 +902,12 @@ def streams_message(
     """
 
     if streams is not None:
-
         return "    Streams: resolved by subcast"
 
     if stream:
-
         return "    Streams: mpv extracts them from the page"
 
     if url.startswith(("http://", "https://")):
-
         return "    Streams: the stream URL subcast resolved"
 
     return "    Streams: the audio the captions were timed against"
@@ -1091,12 +955,8 @@ def play_with_mpv(
     mpv = mpv_path()
 
     print()
-    print(
-        "Starting mpv..."
-    )
-    print(
-        f"    {url}"
-    )
+    print("Starting mpv...")
+    print(f"    {url}")
 
     print(
         streams_message(
@@ -1107,9 +967,7 @@ def play_with_mpv(
     )
 
     if subtitle_path is not None:
-        print(
-            f"    {subtitle_path}"
-        )
+        print(f"    {subtitle_path}")
 
     print()
 
@@ -1125,23 +983,15 @@ def play_with_mpv(
         ]
 
         if live or reloading:
-
-            command.append(
-                "--msg-level=cplayer=warn"
-            )
+            command.append("--msg-level=cplayer=warn")
 
         if title is not None:
-
             # What mpv would otherwise call the item is the URL it was
             # handed, which for a resolved stream is a signed link.
-            command.append(
-                f"--force-media-title={title}"
-            )
+            command.append(f"--force-media-title={title}")
 
         if streams is None:
-
             if stream:
-
                 command.extend(
                     [
                         "--ytdl=yes",
@@ -1156,15 +1006,11 @@ def play_with_mpv(
             target = str(url)
 
         else:
-
-            command.extend(
-                stream_arguments(streams)
-            )
+            command.extend(stream_arguments(streams))
 
             target = streams.first
 
         if subtitle_path is not None or subtitles is not None:
-
             command.extend(
                 [
                     *(
@@ -1172,7 +1018,6 @@ def play_with_mpv(
                         if subtitle_path is not None
                         else []
                     ),
-
                     # Print the subtitles in the terminal, and keep the
                     # status line quiet so it does not redraw them. This
                     # is set either way: a file added later is printed the
@@ -1183,14 +1028,9 @@ def play_with_mpv(
             )
 
         if chapters_path is not None:
+            command.append(f"--chapters-file={chapters_path}")
 
-            command.append(
-                f"--chapters-file={chapters_path}"
-            )
-
-        command.append(
-            target
-        )
+        command.append(target)
 
         return command
 
@@ -1204,11 +1044,7 @@ def play_with_mpv(
         command_for(streams),
         positions,
         subtitles,
-        rebuild=(
-            rebuild
-            if streams is not None
-            else None
-        ),
+        rebuild=(rebuild if streams is not None else None),
         cache=cache,
     )
 
@@ -1261,12 +1097,8 @@ def play_window(
     mpv = mpv_path()
 
     print()
-    print(
-        "Starting mpv..."
-    )
-    print(
-        f"    {url}"
-    )
+    print("Starting mpv...")
+    print(f"    {url}")
 
     print(
         streams_message(
@@ -1277,9 +1109,7 @@ def play_window(
     )
 
     if subtitle_path is not None:
-        print(
-            f"    {subtitle_path}"
-        )
+        print(f"    {subtitle_path}")
 
     print()
 
@@ -1290,7 +1120,6 @@ def play_window(
         command = [
             mpv,
             "--force-window=yes",
-
             # Appended rather than set, so settings a user keeps for other
             # scripts survive.
             (
@@ -1298,27 +1127,19 @@ def play_window(
                 f"osc-scalewindowed={OSC_SCALE},"
                 f"osc-scalefullscreen={OSC_SCALE}"
             ),
-
             # mpv renders these captions itself, over the picture.
             f"--sub-font-size={SUB_FONT_SIZE}",
         ]
 
         if live or reloading:
-
-            command.append(
-                "--msg-level=cplayer=warn"
-            )
+            command.append("--msg-level=cplayer=warn")
 
         if title is not None:
-
             # Without this the window is titled after the googlevideo URL
             # a resolve found, or the page mpv is extracting.
-            command.append(
-                f"--force-media-title={title}"
-            )
+            command.append(f"--force-media-title={title}")
 
         if streams is None:
-
             # `[protocol^=https]` keeps yt-dlp off YouTube's HLS
             # renditions: the height filter alone lands on its 1080p
             # "premium" one, 4600k of HLS where the DASH formats next to
@@ -1342,23 +1163,16 @@ def play_window(
             )
 
             if stream:
-
-                command.append(
-                    "--ytdl=yes"
-                )
+                command.append("--ytdl=yes")
 
             target = str(url)
 
         else:
-
-            command.extend(
-                stream_arguments(streams)
-            )
+            command.extend(stream_arguments(streams))
 
             target = streams.first
 
         if subtitle_path is not None:
-
             command.extend(
                 [
                     f"--sub-file={subtitle_path}",
@@ -1367,23 +1181,15 @@ def play_window(
             )
 
         elif subtitles is not None:
-
             # Ours are on the way, so nothing else should take the screen
             # in the meantime: the file is added with `sub-add` when it
             # lands.
-            command.append(
-                "--sid=no"
-            )
+            command.append("--sid=no")
 
         if chapters_path is not None:
+            command.append(f"--chapters-file={chapters_path}")
 
-            command.append(
-                f"--chapters-file={chapters_path}"
-            )
-
-        command.append(
-            target
-        )
+        command.append(target)
 
         return command
 
@@ -1397,10 +1203,6 @@ def play_window(
         command_for(streams),
         positions,
         subtitles,
-        rebuild=(
-            rebuild
-            if streams is not None
-            else None
-        ),
+        rebuild=(rebuild if streams is not None else None),
         cache=cache,
     )

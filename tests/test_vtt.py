@@ -15,12 +15,15 @@ def vtt(
 ) -> str:
     """A WebVTT file whose cue blocks follow the header."""
 
-    return "\n\n".join(
-        (
-            "WEBVTT",
-            *blocks,
+    return (
+        "\n\n".join(
+            (
+                "WEBVTT",
+                *blocks,
+            )
         )
-    ) + "\n"
+        + "\n"
+    )
 
 
 # One sentence revealed word by word the way YouTube redraws it: every
@@ -63,11 +66,8 @@ def test_minute_second_timings_are_read():
 
 def test_cue_identifiers_and_settings_are_ignored():
     text = vtt(
-        "intro\n"
-        "00:00:01.000 --> 00:00:02.500 align:start position:0%\n"
-        "Hello.",
-        "00:00:02.500 --> 00:00:04.000 line:90% position:20%\n"
-        "Goodbye.",
+        "intro\n00:00:01.000 --> 00:00:02.500 align:start position:0%\nHello.",
+        "00:00:02.500 --> 00:00:04.000 line:90% position:20%\nGoodbye.",
     )
 
     assert parse_vtt(text) == [
@@ -187,8 +187,6 @@ def test_read_vtt_survives_a_missing_or_mangled_file(tmp_path: Path):
     assert read_vtt(tmp_path / "missing.vtt") == []
 
     mangled = tmp_path / "mangled.vtt"
-    mangled.write_bytes(
-        b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\ncaf\xe9 break\n"
-    )
+    mangled.write_bytes(b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\ncaf\xe9 break\n")
 
     assert read_vtt(mangled) == [(1.0, 3.0, "caf\ufffd break")]

@@ -60,10 +60,7 @@ class Known:
         Whether what it learned about the item is old enough to ask again.
         """
 
-        return (
-            time.time() - self.resolved
-            > RESOLVE_TTL
-        )
+        return time.time() - self.resolved > RESOLVE_TTL
 
     @property
     def streams_live(self) -> bool:
@@ -74,10 +71,7 @@ class Known:
         what tells playback to leave the extraction to mpv.
         """
 
-        return bool(self.formats) and (
-            time.time()
-            < self.expires - EXPIRY_MARGIN
-        )
+        return bool(self.formats) and (time.time() < self.expires - EXPIRY_MARGIN)
 
 
 @dataclass(frozen=True)
@@ -109,10 +103,7 @@ def path(
     Where an item's metadata is kept, beside its transcript.
     """
 
-    return (
-        config.cache_dir(source)
-        / f"{key}.meta.json"
-    )
+    return config.cache_dir(source) / f"{key}.meta.json"
 
 
 def save(
@@ -136,11 +127,7 @@ def save(
         exist_ok=True,
     )
 
-    playable = [
-        _kept(entry)
-        for entry in formats or []
-        if _playable(entry)
-    ]
+    playable = [_kept(entry) for entry in formats or [] if _playable(entry)]
 
     target.write_text(
         json.dumps(
@@ -167,12 +154,7 @@ def read(
     """
 
     try:
-
-        raw = json.loads(
-            path(source, key).read_text(
-                encoding="utf-8"
-            )
-        )
+        raw = json.loads(path(source, key).read_text(encoding="utf-8"))
 
     except (OSError, ValueError):
         return None
@@ -186,27 +168,18 @@ def read(
     expires = raw.get("expires")
     formats = raw.get("formats")
     if not isinstance(title, str) or not isinstance(resolved, (int, float)):
-
         return None
 
     return Known(
         title=title,
-        duration=(
-            float(duration)
-            if isinstance(duration, (int, float))
-            else None
-        ),
+        duration=(float(duration) if isinstance(duration, (int, float)) else None),
         resolved=float(resolved),
         formats=(
             [entry for entry in formats if isinstance(entry, dict)]
             if isinstance(formats, list)
             else []
         ),
-        expires=(
-            float(expires)
-            if isinstance(expires, (int, float))
-            else 0.0
-        ),
+        expires=(float(expires) if isinstance(expires, (int, float)) else 0.0),
     )
 
 
@@ -227,13 +200,9 @@ def fresh(
     )
 
     if known is None or known.stale:
-
         return False
 
-    return (
-        known.title.strip().casefold()
-        == media.title.strip().casefold()
-    )
+    return known.title.strip().casefold() == media.title.strip().casefold()
 
 
 def streams(
@@ -258,24 +227,20 @@ def streams(
     )
 
     if known is None or not known.streams_live:
-
         return None
 
     if quality is None:
-
         audio = _best(known.formats, "audio")
 
         if audio is not None:
-
             return Streams(
                 video=None,
                 audio=audio["url"],
-                )
+            )
 
         muxed = _best(known.formats, "muxed")
 
         if muxed is None:
-
             return None
 
         return Streams(
@@ -287,7 +252,6 @@ def streams(
     audio = _best(known.formats, "audio")
 
     if video is not None and audio is not None:
-
         return Streams(
             video=video["url"],
             audio=audio["url"],
@@ -296,7 +260,6 @@ def streams(
     muxed = _best(known.formats, "muxed", quality)
 
     if muxed is None:
-
         return None
 
     return Streams(
@@ -338,11 +301,9 @@ def _playable(
     """
 
     if not isinstance(entry, dict) or not entry.get("url"):
-
         return False
 
     if entry.get("protocol") not in (None, "http", "https"):
-
         return False
 
     return _kind(entry) != "nothing"
@@ -362,14 +323,11 @@ def _best(
         for entry in formats
         if _kind(entry) == kind
         and (
-            quality is None
-            or kind == "audio"
-            or (entry.get("height") or 0) <= quality
+            quality is None or kind == "audio" or (entry.get("height") or 0) <= quality
         )
     ]
 
     if not candidates:
-
         return None
 
     return max(
@@ -396,20 +354,12 @@ def _standing(
     How good a format is: its picture, then its codec, then its bitrate.
     """
 
-    codec = str(
-        entry.get("vcodec")
-        or ""
-    ).split(".")[0]
+    codec = str(entry.get("vcodec") or "").split(".")[0]
 
     return (
         float(entry.get("height") or 0),
         float(CODEC_SCORES.get(codec, 0)),
-        float(
-            entry.get("tbr")
-            or entry.get("abr")
-            or entry.get("vbr")
-            or 0
-        ),
+        float(entry.get("tbr") or entry.get("abr") or entry.get("vbr") or 0),
     )
 
 
@@ -420,11 +370,7 @@ def _kept(
     A format, with only the fields that are used here kept.
     """
 
-    return {
-        field: entry[field]
-        for field in KEPT_FIELDS
-        if field in entry
-    }
+    return {field: entry[field] for field in KEPT_FIELDS if field in entry}
 
 
 def _expiry(
@@ -440,15 +386,10 @@ def _expiry(
     soonest: float | None = None
 
     for entry in formats:
-
         if not isinstance(entry, dict):
             continue
 
-        query = parse_qs(
-            urlsplit(
-                str(entry.get("url") or "")
-            ).query
-        )
+        query = parse_qs(urlsplit(str(entry.get("url") or "")).query)
 
         found = query.get("expire") or []
 
@@ -458,7 +399,6 @@ def _expiry(
         expires = float(found[0])
 
         if soonest is None or expires < soonest:
-
             soonest = expires
 
     return soonest or time.time()

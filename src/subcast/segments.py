@@ -11,6 +11,7 @@ from pathlib import Path
 # page and hands over as `Media.clock_start`: a clip is placed at the time
 # it names, less the time its programme went on air.
 
+
 def clip_clock_seconds(
     title: str,
 ) -> float | None:
@@ -27,27 +28,18 @@ def clip_clock_seconds(
     if not match:
         return None
 
-    hour = int(
-        match.group(1)
-    )
+    hour = int(match.group(1))
 
-    minute = int(
-        match.group(2) or 0
-    )
+    minute = int(match.group(2) or 0)
 
-    if (
-        match.group(3).lower() == "pm"
-        and hour < 12
-    ):
+    if match.group(3).lower() == "pm" and hour < 12:
         hour += 12
 
     if hour > 23 or minute > 59:
         return None
 
-    return float(
-        hour * 3600
-        + minute * 60
-    )
+    return float(hour * 3600 + minute * 60)
+
 
 def clip_start_from_title(
     title: str,
@@ -78,11 +70,13 @@ def clip_start_from_title(
 
     return seconds
 
+
 # How often a word may be said in an episode and still place the segment
 # that names it. A title the whole programme is about ("Trump visit ...",
 # on a broadcast that says "Trump" 81 times) has no such word: every
 # mention of it belongs to some other part of the programme.
 ANCHOR_LIMIT = 12
+
 
 def build_segments(
     clips: list[tuple[str, float]],
@@ -115,70 +109,41 @@ def build_segments(
         for title, _ in clips
     ]
 
-    anchors = [
-        index
-        for index, start in enumerate(starts)
-        if start is not None
-    ]
+    anchors = [index for index, start in enumerate(starts) if start is not None]
 
     if not anchors:
-
-        scale = (
-            duration
-            / sum(
-                clip[1]
-                for clip in clips
-            )
-        )
+        scale = duration / sum(clip[1] for clip in clips)
 
         cursor = 0.0
 
-        for index, (_, clip_duration) in enumerate(
-            clips
-        ):
-
+        for index, (_, clip_duration) in enumerate(clips):
             starts[index] = cursor
 
-            cursor += (
-                clip_duration * scale
-            )
+            cursor += clip_duration * scale
 
     else:
-
         cursor = 0.0
         previous = -1
 
         for index in anchors + [len(clips)]:
-
             for clipped in range(
                 previous + 1,
                 index,
             ):
-
                 starts[clipped] = cursor
 
                 cursor += clips[clipped][1]
 
             if index < len(clips):
-                cursor = (
-                    starts[index] or 0.0
-                ) + clips[index][1]
+                cursor = (starts[index] or 0.0) + clips[index][1]
 
             previous = index
 
-    positions = [
-        float(start)
-        if start is not None
-        else 0.0
-        for start in starts
-    ]
+    positions = [float(start) if start is not None else 0.0 for start in starts]
 
     segments: list[tuple[float, float, str]] = []
 
-    for index, (title, clip_duration) in enumerate(
-        clips
-    ):
-
+    for index, (title, clip_duration) in enumerate(clips):
         start = positions[index]
 
         end = (
@@ -200,6 +165,7 @@ def build_segments(
 
     return segments
 
+
 def place(
     segments,
     duration: float,
@@ -219,7 +185,6 @@ def place(
     """
 
     if any(segment.start is not None for segment in segments):
-
         ordered = sorted(
             segments,
             key=lambda segment: segment.start or 0.0,
@@ -228,7 +193,6 @@ def place(
         placed: list[tuple[float, float, str]] = []
 
         for index, segment in enumerate(ordered):
-
             start = float(segment.start or 0.0)
 
             if index + 1 < len(ordered):
@@ -259,8 +223,7 @@ def place(
     ]
 
     running_order = any(
-        clip_start_from_title(title, clock_start) is not None
-        for title, _ in clips
+        clip_start_from_title(title, clock_start) is not None for title, _ in clips
     )
 
     return (
@@ -311,11 +274,8 @@ def segment_keywords(
         }
     ]
 
-    return keys or [
-        word
-        for word in words
-        if len(word) >= 4
-    ]
+    return keys or [word for word in words if len(word) >= 4]
+
 
 def save_segments(
     segments: list[tuple[float, float, str]],
@@ -328,9 +288,7 @@ def save_segments(
     transcript was aligned to, instead of transcribing the episode again.
     """
 
-    temp_path = path.with_name(
-        path.name + ".part"
-    )
+    temp_path = path.with_name(path.name + ".part")
 
     temp_path.write_text(
         json.dumps(
@@ -369,36 +327,24 @@ def closest_keyword_cue(
     best_distance = None
 
     for cue in cues:
-
         start = cue[0]
 
-        if not (
-            center - tolerance
-            <= start
-            <= center + tolerance
-        ):
+        if not (center - tolerance <= start <= center + tolerance):
             continue
 
         low = cue[2].lower()
 
-        if not any(
-            keyword in low
-            for keyword in keywords
-        ):
+        if not any(keyword in low for keyword in keywords):
             continue
 
-        distance = abs(
-            start - center
-        )
+        distance = abs(start - center)
 
-        if (
-            best_distance is None
-            or distance < best_distance
-        ):
+        if best_distance is None or distance < best_distance:
             best = cue
             best_distance = distance
 
     return best
+
 
 def mentioned_at(
     cues: list[tuple[float, float, str]],
@@ -408,11 +354,7 @@ def mentioned_at(
     When a word is said in the episode.
     """
 
-    return [
-        start
-        for start, _, text in cues
-        if keyword in text.lower()
-    ]
+    return [start for start, _, text in cues if keyword in text.lower()]
 
 
 def anchor_of(
@@ -470,7 +412,6 @@ def slot_starts(
     previous = -1.0
 
     for start, _, title in segments:
-
         hit = closest_keyword_cue(
             cues,
             segment_keywords(title),
@@ -478,22 +419,14 @@ def slot_starts(
             tolerance,
         )
 
-        snapped = (
-            hit[0]
-            if hit is not None
-            else start
-        )
+        snapped = hit[0] if hit is not None else start
 
         # Keep the running order intact; a mention in the segment
         # before this one is not this segment.
         if snapped <= previous + 20.0:
             snapped = start
 
-        starts.append(
-            max(snapped, previous + 20.0)
-            if previous >= 0.0
-            else snapped
-        )
+        starts.append(max(snapped, previous + 20.0) if previous >= 0.0 else snapped)
 
         previous = starts[-1]
 
@@ -515,7 +448,6 @@ def transcript_starts(
     placed: list[tuple[int, float, tuple[float, float, str]]] = []
 
     for index, segment in enumerate(segments):
-
         start, _, title = segment
 
         anchor = anchor_of(
@@ -532,9 +464,7 @@ def transcript_starts(
             )
         )
 
-    placed.sort(
-        key=lambda entry: (entry[1], entry[0])
-    )
+    placed.sort(key=lambda entry: (entry[1], entry[0]))
 
     return placed
 
@@ -567,7 +497,6 @@ def snap_segments(
         return segments
 
     if running_order:
-
         ordered = [
             (
                 index,
@@ -582,35 +511,26 @@ def snap_segments(
                         tolerance,
                     ),
                     segments,
+                    strict=True,
                 )
             )
         ]
 
     else:
-
         ordered = transcript_starts(
             segments,
             cues,
         )
 
-    starts = [
-        start
-        for _, start, _ in ordered
-    ]
+    starts = [start for _, start, _ in ordered]
 
-    last_end = max(
-        end
-        for _, end, _ in segments
-    )
+    last_end = max(end for _, end, _ in segments)
 
     laid: list[tuple[float, float, str]] = []
 
     for index, (_, start, (_, _, title)) in enumerate(ordered):
-
         end = (
-            starts[index + 1]
-            if index + 1 < len(starts)
-            else max(start + 1.0, last_end)
+            starts[index + 1] if index + 1 < len(starts) else max(start + 1.0, last_end)
         )
 
         laid.append(

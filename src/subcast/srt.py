@@ -10,6 +10,7 @@ from pathlib import Path
 # without moving your eyes across the screen.
 LINE_WIDTH = 42
 
+
 def srt_timestamp(
     seconds: float,
 ) -> str:
@@ -30,10 +31,8 @@ def srt_timestamp(
         1000,
     )
 
-    return (
-        f"{hours:02d}:{minutes:02d}:"
-        f"{whole:02d},{milliseconds:03d}"
-    )
+    return f"{hours:02d}:{minutes:02d}:{whole:02d},{milliseconds:03d}"
+
 
 def split_cues(
     cues: list[tuple[float, float, str]],
@@ -58,7 +57,6 @@ def split_cues(
     fitted: list[tuple[float, float, str]] = []
 
     for start, end, text in cues:
-
         lines = textwrap.wrap(
             " ".join(text.split()),
             width=width,
@@ -68,20 +66,14 @@ def split_cues(
             continue
 
         if len(lines) <= 2:
-
             fitted.append((start, end, " ".join(lines)))
             continue
 
         chunks = [
-            " ".join(lines[index:index + 2])
-            for index in range(0, len(lines), 2)
+            " ".join(lines[index : index + 2]) for index in range(0, len(lines), 2)
         ]
 
-        while (
-            len(chunks) > 1
-            and len(chunks[-1]) < min_tail
-        ):
-
+        while len(chunks) > 1 and len(chunks[-1]) < min_tail:
             head, _, word = chunks[-2].rpartition(" ")
 
             if not head:
@@ -98,7 +90,6 @@ def split_cues(
         span = max(end - start, 0.0)
 
         if span / len(chunks) < min_duration:
-
             fitted.append((start, end, " ".join(lines)))
             continue
 
@@ -110,12 +101,7 @@ def split_cues(
         cursor = start
 
         for index, chunk in enumerate(chunks):
-
-            piece_end = (
-                end
-                if index == len(chunks) - 1
-                else cursor + piece_span
-            )
+            piece_end = end if index == len(chunks) - 1 else cursor + piece_span
 
             fitted.append(
                 (
@@ -164,28 +150,21 @@ def split_heard(
         min_tail=min_tail,
     )
 
-    held = [
-        word
-        for word in (words or [])
-        if float(word.start) >= after
-    ]
+    held = [word for word in (words or []) if float(word.start) >= after]
 
     if not held:
-
         return pieces
 
     taken = 0
     timed: list[tuple[float, float, str]] = []
 
     for piece_start, piece_end, piece in pieces:
-
         count = len(piece.split())
 
-        held_by_piece = held[taken:taken + count]
+        held_by_piece = held[taken : taken + count]
         taken += count
 
         if held_by_piece:
-
             piece_start = float(held_by_piece[0].start)
             piece_end = float(held_by_piece[-1].end)
 
@@ -203,9 +182,7 @@ def save_cues(
     later without running Whisper over the episode again.
     """
 
-    temp_path = path.with_name(
-        path.name + ".part"
-    )
+    temp_path = path.with_name(path.name + ".part")
 
     temp_path.write_text(
         json.dumps(
@@ -237,11 +214,7 @@ def load_cues(
     """
 
     try:
-        raw = json.loads(
-            path.read_text(
-                encoding="utf-8"
-            )
-        )
+        raw = json.loads(path.read_text(encoding="utf-8"))
 
     except (OSError, ValueError):
         return []
@@ -252,7 +225,6 @@ def load_cues(
     cues: list[tuple[float, float, str]] = []
 
     for item in raw:
-
         if not isinstance(item, dict):
             return []
 
@@ -290,7 +262,6 @@ def write_srt(
         ),
         start=1,
     ):
-
         blocks.append(
             f"{index}\n"
             f"{srt_timestamp(start)} --> "
@@ -298,9 +269,7 @@ def write_srt(
             f"{textwrap.fill(text, width)}\n"
         )
 
-    temp_path = path.with_name(
-        path.name + ".part"
-    )
+    temp_path = path.with_name(path.name + ".part")
 
     temp_path.write_text(
         "\n".join(blocks),

@@ -43,15 +43,10 @@ def osc_settings(command: list[str]) -> dict[str, str]:
     """
 
     for argument in command:
-
         if not argument.startswith("--script-opts-add="):
-
             continue
 
-        return dict(
-            pair.split("=", 1)
-            for pair in argument.split("=", 1)[1].split(",")
-        )
+        return dict(pair.split("=", 1) for pair in argument.split("=", 1)[1].split(","))
 
     return {}
 
@@ -130,11 +125,7 @@ def test_a_refusal_while_mpv_is_starting_is_asked_again(capsys):
 
         def command(self, *command: str) -> str | None:
             self.commands.append(command)
-            return (
-                "error running command"
-                if len(self.commands) == 1
-                else None
-            )
+            return "error running command" if len(self.commands) == 1 else None
 
     client = Starting()
     job = PendingSubtitles.finished(prepared())
@@ -195,10 +186,7 @@ def test_the_run_says_what_mpv_was_given(monkeypatch, capsys):
         "https://example.test/audio.mp3",
         stream=False,
     )
-    assert (
-        "Streams: the stream URL subcast resolved"
-        in capsys.readouterr().out
-    )
+    assert "Streams: the stream URL subcast resolved" in capsys.readouterr().out
 
     # and a captioned episode plays the audio its captions were timed
     # against, whatever else the source would stream
@@ -207,8 +195,7 @@ def test_the_run_says_what_mpv_was_given(monkeypatch, capsys):
         stream=False,
     )
     assert (
-        "Streams: the audio the captions were timed against"
-        in capsys.readouterr().out
+        "Streams: the audio the captions were timed against" in capsys.readouterr().out
     )
 
 
@@ -295,7 +282,6 @@ class Running:
     def poll(self) -> int | None:
 
         if self.left <= 0:
-
             return 0
 
         self.left -= 1
@@ -611,9 +597,7 @@ def test_the_player_is_told_where_to_start(tmp_path: Path):
 
     positions.update(754.04, 3600.0)
 
-    assert player.start_arguments(
-        player.Positions(stem)
-    ) == ["--start=754.0"]
+    assert player.start_arguments(player.Positions(stem)) == ["--start=754.0"]
 
 
 def test_starting_over_ignores_what_was_remembered(tmp_path: Path):
@@ -871,6 +855,8 @@ def test_a_piece_is_placed_by_where_mpv_has_read_up_to(
         5000.0 - PIECE_SECONDS + 1.0,
         abs=1.0,
     )
+
+
 def test_a_live_failure_is_said_once(
     tmp_path: Path,
     monkeypatch,
@@ -978,10 +964,7 @@ def test_only_the_sound_of_a_broadcast_is_asked_for(monkeypatch):
         stream=True,
     )
 
-    assert (
-        f"--ytdl-format={player.LIVE_AUDIO_FORMAT}"
-        in commands[0]
-    )
+    assert f"--ytdl-format={player.LIVE_AUDIO_FORMAT}" in commands[0]
     assert "--ytdl-format=bestaudio/best" in commands[1]
 
 
@@ -1018,8 +1001,7 @@ def test_the_item_is_named_to_mpv_not_its_url(monkeypatch):
     player.play_window("https://example.test/watch")
 
     assert not any(
-        argument.startswith("--force-media-title")
-        for argument in commands[2]
+        argument.startswith("--force-media-title") for argument in commands[2]
     )
 
 
@@ -1048,10 +1030,7 @@ def test_the_window_keeps_naming_what_plays(monkeypatch):
     )
     player.play_with_mpv("https://example.test/audio.mp3")
 
-    assert (
-        osc_settings(commands[0])["osc-visibility"]
-        == player.OSC_VISIBILITY
-    )
+    assert osc_settings(commands[0])["osc-visibility"] == player.OSC_VISIBILITY
     assert osc_settings(commands[1])["osc-visibility"] == "auto"
     assert osc_settings(commands[2]) == {}
 
@@ -1102,7 +1081,4 @@ def test_the_window_asks_for_captions_of_its_own_size(monkeypatch):
     player.play_with_mpv("https://example.test/audio.mp3")
 
     assert f"--sub-font-size={player.SUB_FONT_SIZE}" in commands[0]
-    assert not any(
-        argument.startswith("--sub-font-size")
-        for argument in commands[1]
-    )
+    assert not any(argument.startswith("--sub-font-size") for argument in commands[1])

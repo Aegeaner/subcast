@@ -41,24 +41,19 @@ def a_playlist(
         "#EXT-X-TARGETDURATION:5",
         f"#EXT-X-MEDIA-SEQUENCE:{sequences[0]}",
         "#EXT-X-PROGRAM-DATE-TIME:"
-        + (
-            AIRED + timedelta(seconds=(sequences[0] - FIRST) * duration)
-        ).isoformat(),
+        + (AIRED + timedelta(seconds=(sequences[0] - FIRST) * duration)).isoformat(),
     ]
 
     if init:
-
         lines.append('#EXT-X-MAP:URI="init.mp4"')
 
     for sequence in sequences:
-
         lines += [
             f"#EXTINF:{duration},",
             f"seg{sequence}.ts",
         ]
 
     if ended:
-
         lines.append("#EXT-X-ENDLIST")
 
     return "\n".join(lines) + "\n"
@@ -93,7 +88,6 @@ class Broadcast:
     ) -> None:
 
         for _ in range(count):
-
             self.pieces.append(self.pieces[-1] + 1)
             self.pieces.pop(0)
 
@@ -103,7 +97,6 @@ class Broadcast:
     ) -> hls.Playlist:
 
         if self.expired:
-
             self.expired -= 1
 
             raise hls.Expired("it answered 403")
@@ -126,17 +119,14 @@ class Broadcast:
         self.fetched.append(uri)
 
         if uri.endswith("init.mp4"):
-
             return b"init"
 
         if self.expiring:
-
             self.expiring -= 1
 
             raise hls.Expired("it answered 403")
 
         if number(uri) in self.broken:
-
             raise hls.Unavailable("it answered 404")
 
         return b"ts"
@@ -146,9 +136,7 @@ def number(
     uri: str,
 ) -> int:
 
-    return int(
-        uri.rsplit("seg", 1)[-1].split(".")[0]
-    )
+    return int(uri.rsplit("seg", 1)[-1].split(".")[0])
 
 
 class Clock:
@@ -191,7 +179,6 @@ class Programs:
         self.commands.append(list(command))
 
         if self.broken:
-
             return subprocess.CompletedProcess(command, 1, b"", b"no codec")
 
         dest = Path(command[-1])
@@ -281,11 +268,7 @@ class FakeCapture:
 
     def chunks(self, after: int = -1) -> list[Piece]:
 
-        return [
-            piece
-            for piece in self._pieces
-            if piece.sequence > after
-        ]
+        return [piece for piece in self._pieces if piece.sequence > after]
 
     def finished(self) -> bool:
 
@@ -322,7 +305,6 @@ class TricklingCapture(FakeCapture):
     def chunks(self, after: int = -1) -> list[Piece]:
 
         if not self._pieces:
-
             return []
 
         return [self._pieces.pop(0)]
@@ -358,7 +340,6 @@ def pieces_in(
     written = []
 
     for sequence in sequences:
-
         path = tmp_path / f"chunk_{sequence:05d}.wav"
         path.write_bytes(b"")
 
@@ -386,11 +367,7 @@ def hearing(
     monkeypatch.setattr(
         live,
         "transcribe_cues",
-        lambda model, path, **settings: (
-            remaining.pop(0)
-            if remaining
-            else []
-        ),
+        lambda model, path, **settings: remaining.pop(0) if remaining else [],
     )
 
 
@@ -443,7 +420,6 @@ def test_a_broadcast_that_cannot_be_resolved_is_reported(monkeypatch):
     )
 
     with pytest.raises(RuntimeError) as raised:
-
         live.manifest_url(PAGE)
 
     assert "Video unavailable" in str(raised.value)
@@ -721,7 +697,6 @@ def test_a_playlist_that_cannot_be_renewed_ends_the_capture(monkeypatch):
     )
 
     for _ in range(live.RENEW_LIMIT + 1):
-
         studio.clock.passes()
 
         studio.capture.chunks()
@@ -745,7 +720,6 @@ def test_a_playlist_that_stops_being_readable_ends_the_capture(monkeypatch):
     )
 
     for _ in range(live.UNREAD_LIMIT - 1):
-
         studio.clock.passes()
 
         assert studio.capture.finished() is False
@@ -1035,9 +1009,7 @@ def test_what_waits_too_long_is_dropped_and_said_once(tmp_path, monkeypatch):
 
     job = captions(tmp_path)
 
-    job._queued.extend(
-        Placed(piece, 5000.0) for piece in pieces
-    )
+    job._queued.extend(Placed(piece, 5000.0) for piece in pieces)
 
     job._drop_what_cannot_be_heard()
 
@@ -1054,9 +1026,7 @@ def test_what_waits_too_long_is_dropped_and_said_once(tmp_path, monkeypatch):
     assert "cannot keep up" in notes[0]
 
     # said once, not once per piece
-    job._queued.extend(
-        Placed(piece, 5025.0) for piece in pieces_in(tmp_path, 5)
-    )
+    job._queued.extend(Placed(piece, 5025.0) for piece in pieces_in(tmp_path, 5))
 
     job._drop_what_cannot_be_heard()
 
@@ -1080,9 +1050,7 @@ def test_the_summary_counts_what_the_captions_came_to(tmp_path, monkeypatch):
 
     job._work()
 
-    assert job.summary() == (
-        "    Live captions: 2 chunk(s) heard, 1 with no speech."
-    )
+    assert job.summary() == ("    Live captions: 2 chunk(s) heard, 1 with no speech.")
 
 
 def test_a_chunk_that_cannot_be_heard_is_said_once(tmp_path, monkeypatch):

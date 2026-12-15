@@ -193,9 +193,7 @@ def transcribe(
         device,
     )
 
-    say(
-        "    Transcribing (this takes a while)..."
-    )
+    say("    Transcribing (this takes a while)...")
 
     stream, info = _stream(
         model,
@@ -207,11 +205,9 @@ def transcribe(
     last_reported = -1
 
     for segment in stream:
-
         text = segment.text.strip()
 
         if text:
-
             cues.extend(
                 split_heard(
                     float(segment.start),
@@ -224,11 +220,7 @@ def transcribe(
         # One progress line per transcribed minute of audio.
         minute = int(segment.end // 60)
 
-        if (
-            minute != last_reported
-            and info.duration
-        ):
-
+        if minute != last_reported and info.duration:
             last_reported = minute
 
             say(
@@ -242,10 +234,7 @@ def transcribe(
     say("")
 
     if not cues:
-
-        raise RuntimeError(
-            "Whisper produced no speech for this episode."
-        )
+        raise RuntimeError("Whisper produced no speech for this episode.")
 
     return cues
 
@@ -280,11 +269,9 @@ def transcribe_cues(
     cues: list[tuple[float, float, str]] = []
 
     for segment in stream:
-
         text, start, end = _heard(segment, after)
 
         if text:
-
             cues.append((start, end, text))
 
     return cues
@@ -308,27 +295,19 @@ def _heard(
     """
 
     if not segment.words:
-
         return (
             segment.text.strip(),
             float(segment.start),
             float(segment.end),
         )
 
-    words = [
-        word
-        for word in segment.words
-        if float(word.start) >= after
-    ]
+    words = [word for word in segment.words if float(word.start) >= after]
 
     # What the model wrote carries its own spacing - " Bandit" - so the
     # words join without any being added.
-    text = "".join(
-        word.word for word in words
-    ).strip()
+    text = "".join(word.word for word in words).strip()
 
     if not text:
-
         return "", 0.0, 0.0
 
     return (
@@ -352,12 +331,9 @@ def annotation(
     line = text.strip().strip("♪").strip()
 
     if not line:
-
         return True
 
-    return (
-        line.startswith("[") and line.endswith("]")
-    ) or (
+    return (line.startswith("[") and line.endswith("]")) or (
         line.startswith("(") and line.endswith(")")
     )
 
@@ -407,11 +383,7 @@ def _stream(
     )
 
     return (
-        (
-            segment
-            for segment in reading
-            if not annotation(segment.text)
-        ),
+        (segment for segment in reading if not annotation(segment.text)),
         info,
     )
 
@@ -428,16 +400,13 @@ def load_model(
     """
 
     try:
-
         from faster_whisper import (
             WhisperModel,
         )
 
     except ImportError as exc:
-
         raise RuntimeError(
-            "Subtitles need faster-whisper "
-            "(pip install faster-whisper)."
+            "Subtitles need faster-whisper (pip install faster-whisper)."
         ) from exc
 
     candidates = {
@@ -445,19 +414,14 @@ def load_model(
             ("cuda", "float16"),
             ("cpu", "int8"),
         ),
-        "cuda": (
-            ("cuda", "float16"),
-        ),
-        "cpu": (
-            ("cpu", "int8"),
-        ),
+        "cuda": (("cuda", "float16"),),
+        "cpu": (("cpu", "int8"),),
     }[device]
 
     model = None
     last_error: Exception | None = None
 
     for candidate_device, compute_type in candidates:
-
         say(
             f"    Loading Whisper model "
             f"{model_name} "
@@ -466,7 +430,6 @@ def load_model(
         )
 
         try:
-
             model = _loaded(
                 WhisperModel,
                 model_name,
@@ -478,20 +441,12 @@ def load_model(
 
         # Any failure means this device cannot run the model.
         except Exception as exc:  # noqa: BLE001 - try the next device
-
             last_error = exc
 
-            say(
-                f"    {candidate_device} "
-                f"unavailable: {exc}"
-            )
+            say(f"    {candidate_device} unavailable: {exc}")
 
     if model is None:
-
-        raise RuntimeError(
-            f"Could not load Whisper model "
-            f"{model_name}: {last_error}"
-        )
+        raise RuntimeError(f"Could not load Whisper model {model_name}: {last_error}")
 
     return model
 
@@ -516,7 +471,6 @@ def _loaded(
     """
 
     try:
-
         return whisper_model(
             name,
             device=device,
@@ -525,7 +479,6 @@ def _loaded(
         )
 
     except Exception:  # noqa: BLE001 - not on disk yet: fetch it
-
         return whisper_model(
             name,
             device=device,
@@ -562,9 +515,7 @@ def cache_stem(
     Where an item's cached transcript, segments and subtitles live.
     """
 
-    return config.cache_dir(
-        media.source
-    ) / media.key
+    return config.cache_dir(media.source) / media.key
 
 
 def has_transcript(
@@ -580,9 +531,7 @@ def has_transcript(
 
     stem = cache_stem(media)
 
-    return stem.with_suffix(
-        ".cues.json"
-    ).is_file()
+    return stem.with_suffix(".cues.json").is_file()
 
 
 def fetch_captions(
@@ -614,34 +563,26 @@ def fetch_captions(
     refused = False
 
     for captions_track in captions:
-
-        say(
-            f"    Fetching captions: {captions_track.language}"
-        )
+        say(f"    Fetching captions: {captions_track.language}")
 
         try:
-
             text = _download_caption_text(
                 captions_track.url,
                 session,
             )
 
         except requests.RequestException as error:
-
             refused = refused or _asked_too_often(error)
             text = ""
 
         if text.lstrip().startswith("WEBVTT"):
-
             cues = parse_vtt(text)
 
         if cues:
-
             worked = captions_track
             break
 
     if not cues and media is not None and stem is not None:
-
         source = sources.by_name(media.source)
 
         fetcher = getattr(
@@ -651,10 +592,7 @@ def fetch_captions(
         )
 
         if fetcher is not None:
-
-            say(
-                "    Fetching captions with yt-dlp..."
-            )
+            say("    Fetching captions with yt-dlp...")
 
             path = fetcher(
                 media.url,
@@ -663,7 +601,6 @@ def fetch_captions(
             )
 
             if path is not None:
-
                 cues = parse_vtt(
                     path.read_text(
                         encoding="utf-8",
@@ -674,22 +611,15 @@ def fetch_captions(
                 worked = captions[0]
 
     if not cues:
-
         if refused:
-
             raise RuntimeError(
                 "YouTube is rate-limiting this video's captions "
                 "(HTTP 429); trying again in a few minutes usually works"
             )
 
-        raise RuntimeError(
-            "the published captions were empty"
-        )
+        raise RuntimeError("the published captions were empty")
 
-    say(
-        f"    Published captions ({worked.language}): "
-        f"{len(cues)} cues"
-    )
+    say(f"    Published captions ({worked.language}): {len(cues)} cues")
 
     return cues
 
@@ -707,10 +637,7 @@ def _asked_too_often(
         None,
     )
 
-    return (
-        getattr(response, "status_code", None)
-        == 429
-    )
+    return getattr(response, "status_code", None) == 429
 
 
 def prepare(
@@ -741,22 +668,14 @@ def prepare(
     cues_path = stem.with_suffix(".cues.json")
 
     if has_transcript(media):
-
-        say(
-            f"    Reusing transcript: {cues_path}"
-        )
+        say(f"    Reusing transcript: {cues_path}")
 
         cues = load_cues(cues_path)
 
     else:
-
         published = list(media.captions)
 
-        if (
-            subs_from in ("auto", "published")
-            and published
-        ):
-
+        if subs_from in ("auto", "published") and published:
             cues = fetch_captions(
                 tuple(published),
                 media,
@@ -764,9 +683,7 @@ def prepare(
             )
 
         else:
-
             if audio_path is None:
-
                 raise RuntimeError(
                     "this item has no published captions and "
                     "no audio was fetched to transcribe"
@@ -812,13 +729,9 @@ def render(
 
     srt_path = stem.with_suffix(".srt")
 
-    segments_path = stem.with_suffix(
-        ".segments.json"
-    )
+    segments_path = stem.with_suffix(".segments.json")
 
-    chapters_path = stem.with_suffix(
-        ".chapters.txt"
-    )
+    chapters_path = stem.with_suffix(".chapters.txt")
 
     # Where the segments go is worked out again on every run, from the
     # transcript: it is where the segment titles come from, the rules for
@@ -832,7 +745,6 @@ def render(
     heard = audio_path
 
     if heard is None:
-
         heard = find_cached_audio(
             config.cache_dir(media.source),
             media.key,
@@ -844,15 +756,10 @@ def render(
         duration = media_duration(heard)
 
     if not duration:
-
         duration = media.duration or 0.0
 
     if not duration:
-
-        duration = sum(
-            segment.duration or 0.0
-            for segment in media.segments
-        )
+        duration = sum(segment.duration or 0.0 for segment in media.segments)
 
     segments, exact, running_order = place(
         list(media.segments),
@@ -861,7 +768,6 @@ def render(
     )
 
     if not exact:
-
         segments = snap_segments(
             segments,
             cues,
@@ -891,9 +797,7 @@ def render(
         srt_path,
     )
 
-    say(
-        f"    Subtitles: {srt_path}"
-    )
+    say(f"    Subtitles: {srt_path}")
 
     if not segments:
         return Prepared(srt_path, None, framed, [])
@@ -964,9 +868,7 @@ class HeardFile(GrowingCaptions):
         device: str,
     ) -> None:
 
-        self.srt_path = cache_stem(media).with_suffix(
-            ".srt"
-        )
+        self.srt_path = cache_stem(media).with_suffix(".srt")
 
         self._media = media
         self._audio = audio_path
@@ -1001,7 +903,6 @@ class HeardFile(GrowingCaptions):
         """
 
         if self._thread is not None:
-
             return
 
         self.srt_path.parent.mkdir(
@@ -1028,7 +929,6 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
             return list(self._shown)
 
     def revision(self) -> int:
@@ -1037,7 +937,6 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
             return self._revision
 
     def failure_message(self) -> str | None:
@@ -1046,17 +945,12 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
             failure = self._failure
 
         if failure is None:
-
             return None
 
-        return (
-            f"    Captions failed: {failure}; "
-            f"playing without them."
-        )
+        return f"    Captions failed: {failure}; playing without them."
 
     def take_notes(self) -> list[str]:
         """
@@ -1068,7 +962,6 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
             notes = self._notes
             self._notes = []
 
@@ -1080,13 +973,11 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
             heard = self._heard
             total = self._total
             complete = self._complete
 
         if complete or not heard:
-
             return None
 
         return (
@@ -1102,10 +993,7 @@ class HeardFile(GrowingCaptions):
         self._stopping.set()
 
         if self._thread is not None:
-
-            self._thread.join(
-                timeout=HEARING_STOP_SECONDS
-            )
+            self._thread.join(timeout=HEARING_STOP_SECONDS)
 
     def _work(self) -> None:
         """
@@ -1113,13 +1001,10 @@ class HeardFile(GrowingCaptions):
         """
 
         try:
-
             self._hear()
 
         except Exception as exc:  # noqa: BLE001 - reported as a line
-
             with self._lock:
-
                 self._failure = str(exc)
 
     def _stretches(self) -> Iterator[tuple[Path, float, float]]:
@@ -1144,9 +1029,7 @@ class HeardFile(GrowingCaptions):
         said: list[tuple[float, float, str]] = []
 
         for audio, offset, cut in self._stretches():
-
             if self._stopping.is_set():
-
                 return
 
             self._hear_one(
@@ -1158,26 +1041,19 @@ class HeardFile(GrowingCaptions):
             )
 
         if not said:
-
-            raise RuntimeError(
-                "Whisper produced no speech for this episode."
-            )
+            raise RuntimeError("Whisper produced no speech for this episode.")
 
         if self._stopping.is_set():
-
             return
 
         self._write(said)
 
         save_cues(
             said,
-            cache_stem(self._media).with_suffix(
-                ".cues.json"
-            ),
+            cache_stem(self._media).with_suffix(".cues.json"),
         )
 
         with self._lock:
-
             self._complete = True
 
         render(
@@ -1229,7 +1105,6 @@ class HeardFile(GrowingCaptions):
         covered = offset + float(info.duration or 0.0)
 
         with self._lock:
-
             self._total = max(self._total, covered)
             self._covered = max(self._covered, covered)
 
@@ -1237,9 +1112,7 @@ class HeardFile(GrowingCaptions):
         reported = -1
 
         for segment in stream:
-
             if self._stopping.is_set():
-
                 return
 
             text, start, end = _heard(
@@ -1248,7 +1121,6 @@ class HeardFile(GrowingCaptions):
             )
 
             if text and offset + start >= cut:
-
                 said.extend(
                     (
                         offset + piece_start,
@@ -1270,18 +1142,13 @@ class HeardFile(GrowingCaptions):
             played = offset + float(segment.end)
 
             if played >= next_flush:
-
                 next_flush = played + FLUSH_SECONDS
 
                 self._write(said)
 
             minute = int(played // 60)
 
-            if (
-                minute != reported
-                and self._total
-            ):
-
+            if minute != reported and self._total:
                 reported = minute
 
                 self._note(
@@ -1303,16 +1170,12 @@ class HeardFile(GrowingCaptions):
         """
 
         with self._lock:
-
-            fresh = said[len(self._cues):]
+            fresh = said[len(self._cues) :]
 
             self._cues = list(said)
-            self._shown.extend(
-                split_cues(fresh)
-            )
+            self._shown.extend(split_cues(fresh))
 
             if said:
-
                 self._heard = said[-1][1]
 
             shown = list(self._shown)
@@ -1323,7 +1186,6 @@ class HeardFile(GrowingCaptions):
         )
 
         with self._lock:
-
             self._revision += 1
 
     def _note(
@@ -1332,7 +1194,6 @@ class HeardFile(GrowingCaptions):
     ) -> None:
 
         with self._lock:
-
             self._notes.append(line)
 
 
@@ -1377,9 +1238,7 @@ class StreamedWhilePlaying(HeardFile):
 
         super().__init__(
             media,
-            audio_stem.with_name(
-                audio_stem.name + ranged.extension + ".part"
-            ),
+            audio_stem.with_name(audio_stem.name + ranged.extension + ".part"),
             model_name,
             device,
         )
@@ -1408,15 +1267,12 @@ class StreamedWhilePlaying(HeardFile):
         super().stop()
 
         with self._lock:
-
             complete = self._complete
 
         if not complete:
-
             self._audio.unlink(missing_ok=True)
 
         if self._spans is not None:
-
             shutil.rmtree(
                 self._spans,
                 ignore_errors=True,
@@ -1432,11 +1288,7 @@ class StreamedWhilePlaying(HeardFile):
         bytes come at is what the first heard span measures).
         """
 
-        spans = Path(
-            tempfile.mkdtemp(
-                prefix="subcast-span-"
-            )
-        )
+        spans = Path(tempfile.mkdtemp(prefix="subcast-span-"))
 
         self._spans = spans
 
@@ -1448,27 +1300,17 @@ class StreamedWhilePlaying(HeardFile):
         number = 0
 
         while self._fetched < self._length:
-
             if self._stopping.is_set():
-
                 return
 
-            self._rate = (
-                self._fetched / self._covered
-                if self._covered
-                else 0.0
-            )
+            self._rate = self._fetched / self._covered if self._covered else 0.0
 
-            overlap = int(
-                SPAN_OVERLAP_SECONDS * self._rate
-            )
+            overlap = int(SPAN_OVERLAP_SECONDS * self._rate)
 
             first = max(0, self._fetched - overlap)
 
             wanted = (
-                FIRST_SPAN_BYTES
-                if not self._rate
-                else int(SPAN_SECONDS * self._rate)
+                FIRST_SPAN_BYTES if not self._rate else int(SPAN_SECONDS * self._rate)
             )
 
             last = min(
@@ -1497,19 +1339,12 @@ class StreamedWhilePlaying(HeardFile):
             # one - so the bytes from before this span's own start are not
             # written again.
             with self._audio.open("ab" if number else "wb") as audio:
-
-                audio.write(
-                    body[self._fetched - first:]
-                )
+                audio.write(body[self._fetched - first :])
 
             self._fetched = first + len(body)
             number += 1
 
-            overlap_seconds = (
-                overlap / self._rate
-                if self._rate
-                else 0.0
-            )
+            overlap_seconds = overlap / self._rate if self._rate else 0.0
 
             yield (
                 span,
@@ -1526,7 +1361,5 @@ class StreamedWhilePlaying(HeardFile):
         """
 
         self._audio.replace(
-            self._audio.with_name(
-                self._audio.name.removesuffix(".part")
-            )
+            self._audio.with_name(self._audio.name.removesuffix(".part"))
         )

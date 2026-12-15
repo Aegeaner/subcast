@@ -72,9 +72,7 @@ def shared() -> Caching:
     global _SHARED
 
     with _SHARED_LOCK:
-
         if _SHARED is None:
-
             _SHARED = Caching()
 
         return _SHARED
@@ -117,21 +115,16 @@ class Caching:
         """
 
         with self._lock:
-
             state = self._asked.get(key)
 
             if state is None or state == "failed":
-
-                self._wanted.append(
-                    (key, work)
-                )
+                self._wanted.append((key, work))
 
                 self._asked[key] = "queued"
 
                 self._done.clear()
 
                 if self._thread is None:
-
                     self._thread = threading.Thread(
                         target=self._work_through,
                         daemon=True,
@@ -139,17 +132,10 @@ class Caching:
 
                     self._thread.start()
 
-                line = ASKED.format(
-                    title=title
-                )
+                line = ASKED.format(title=title)
 
             else:
-
-                line = (
-                    CACHED
-                    if state == "cached"
-                    else GOING
-                )
+                line = CACHED if state == "cached" else GOING
 
         # Said now rather than collected: the asker is whoever owns the
         # screen - the run before it plays, or the player on the key - and
@@ -164,7 +150,6 @@ class Caching:
         """
 
         with self._lock:
-
             taken, self._lines = self._lines, []
 
         return taken
@@ -201,13 +186,9 @@ class Caching:
         """
 
         try:
-
             while True:
-
                 with self._lock:
-
                     if not self._wanted:
-
                         return
 
                     key, work = self._wanted.pop(0)
@@ -215,13 +196,11 @@ class Caching:
                     self._asked[key] = "running"
 
                 try:
-
                     # The job's own output belongs to whoever owns the
                     # screen: the player drawing the block, the prompt
                     # waiting for the next command, or the run that is
                     # waiting for the work itself.
                     with listening(self._say):
-
                         work()
 
                 # Said, and the queue goes on: an item that will not come
@@ -230,25 +209,17 @@ class Caching:
                 # signals of its own to pass on, so whatever ended a piece
                 # of work is that item's failure.
                 except BaseException as error:  # noqa: BLE001
-
                     with self._lock:
-
                         self._asked[key] = "failed"
 
-                    self._say(
-                        FAILED.format(reason=error)
-                    )
+                    self._say(FAILED.format(reason=error))
 
                 else:
-
                     with self._lock:
-
                         self._asked[key] = "cached"
 
         finally:
-
             with self._lock:
-
                 self._thread = None
                 self._done.set()
 
@@ -258,5 +229,4 @@ class Caching:
     ) -> None:
 
         with self._lock:
-
             self._lines.append(line)

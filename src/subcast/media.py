@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -67,9 +68,7 @@ def range_probe(
         stream=True,
         allow_redirects=True,
     ) as response:
-
         if response.status_code != 206:
-
             return None
 
         length = _length_of(response)
@@ -80,7 +79,6 @@ def range_probe(
         )
 
     if length is None or len(opening) < PROBE_BYTES:
-
         return None
 
     return Ranged(
@@ -114,9 +112,7 @@ def fetch_range(
         timeout=RANGE_TIMEOUT,
         allow_redirects=True,
     ) as response:
-
         if response.status_code != 206:
-
             raise RuntimeError(
                 f"{url} answered {response.status_code} to a range "
                 "request, so it cannot be heard a span at a time"
@@ -203,15 +199,14 @@ def sanitize_filename(
     )
 
     # Remove trailing spaces/dots/underscores.
-    name = name.rstrip(
-        " ._"
-    )
+    name = name.rstrip(" ._")
 
     if not name:
         name = "episode"
 
     # Keep the filename reasonably short.
     return name[:180]
+
 
 def guess_audio_extension(
     content_type: str,
@@ -221,32 +216,21 @@ def guess_audio_extension(
     content_type = content_type.lower()
     url = final_url.lower()
 
-    if (
-        "mpeg" in content_type
-        or ".mp3" in url
-    ):
+    if "mpeg" in content_type or ".mp3" in url:
         return ".mp3"
 
-    if (
-        "mp4" in content_type
-        or ".m4a" in url
-    ):
+    if "mp4" in content_type or ".m4a" in url:
         return ".m4a"
 
-    if (
-        "aac" in content_type
-        or ".aac" in url
-    ):
+    if "aac" in content_type or ".aac" in url:
         return ".aac"
 
-    if (
-        "ogg" in content_type
-        or ".ogg" in url
-    ):
+    if "ogg" in content_type or ".ogg" in url:
         return ".ogg"
 
     # RTÉ direct audio endpoint normally returns MP3.
     return ".mp3"
+
 
 def download_audio(
     url: str,
@@ -270,7 +254,6 @@ def download_audio(
     temp_path: Path | None = None
 
     try:
-
         with session.get(
             url,
             headers=headers,
@@ -278,90 +261,47 @@ def download_audio(
             timeout=60,
             allow_redirects=True,
         ) as response:
-
             response.raise_for_status()
 
-            content_type = (
-                response.headers
-                .get("Content-Type", "")
-                .lower()
-            )
+            content_type = response.headers.get("Content-Type", "").lower()
 
             extension = guess_audio_extension(
                 content_type,
                 response.url,
             )
 
-            output_path = stem.with_name(
-                stem.name + extension
-            )
+            output_path = stem.with_name(stem.name + extension)
 
-            temp_path = output_path.with_name(
-                output_path.name
-                + ".part"
-            )
+            temp_path = output_path.with_name(output_path.name + ".part")
 
-            total = response.headers.get(
-                "Content-Length"
-            )
+            total = response.headers.get("Content-Length")
 
-            total_bytes = (
-                int(total)
-                if total
-                and total.isdigit()
-                else None
-            )
+            total_bytes = int(total) if total and total.isdigit() else None
 
             downloaded = 0
             last_reported_mb = -1
 
-            say(
-                f"    File: {output_path}"
-            )
+            say(f"    File: {output_path}")
 
             with open(
                 temp_path,
                 "wb",
             ) as file:
-
-                for chunk in response.iter_content(
-                    chunk_size=1024 * 1024
-                ):
-
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
                     if not chunk:
                         continue
 
-                    file.write(
-                        chunk
-                    )
+                    file.write(chunk)
 
-                    downloaded += len(
-                        chunk
-                    )
+                    downloaded += len(chunk)
 
-                    current_mb = (
-                        downloaded
-                        // (
-                            1024 * 1024
-                        )
-                    )
+                    current_mb = downloaded // (1024 * 1024)
 
-                    if (
-                        current_mb
-                        != last_reported_mb
-                    ):
-
-                        last_reported_mb = (
-                            current_mb
-                        )
+                    if current_mb != last_reported_mb:
+                        last_reported_mb = current_mb
 
                         if total_bytes:
-
-                            percent = (
-                                downloaded
-                                / total_bytes
-                                * 100
-                            )
+                            percent = downloaded / total_bytes * 100
 
                             say(
                                 f"    Downloaded: "
@@ -371,10 +311,8 @@ def download_audio(
                             )
 
                         else:
-
                             say(
-                                f"    Downloaded: "
-                                f"{downloaded / 1024 / 1024:.1f} MB",
+                                f"    Downloaded: {downloaded / 1024 / 1024:.1f} MB",
                                 progress=True,
                             )
 
@@ -382,33 +320,23 @@ def download_audio(
 
         # Only expose the final filename after
         # the download completed successfully.
-        temp_path.replace(
-            output_path
-        )
+        temp_path.replace(output_path)
 
-        say(
-            f"    Saved successfully: "
-            f"{output_path}"
-        )
+        say(f"    Saved successfully: {output_path}")
 
         return output_path
 
     except BaseException:
-
         # A download that is interrupted is a download nobody wants the
         # remains of, so the partial file goes for Ctrl-C as much as for a
         # failure - and what ended the download is raised on unchanged.
         if temp_path is not None:
-
-            try:
-                temp_path.unlink(
-                    missing_ok=True
-                )
             # The temporary file is being discarded anyway.
-            except OSError:
-                pass
+            with suppress(OSError):
+                temp_path.unlink(missing_ok=True)
 
         raise
+
 
 def find_cached_audio(
     directory: Path,
@@ -421,19 +349,16 @@ def find_cached_audio(
     if not directory.is_dir():
         return None
 
-    for path in sorted(
-        directory.iterdir()
-    ):
-
+    for path in sorted(directory.iterdir()):
         if (
             path.stem == key
-            and path.suffix.lower()
-            in AUDIO_SUFFIXES
+            and path.suffix.lower() in AUDIO_SUFFIXES
             and path.is_file()
         ):
             return path
 
     return None
+
 
 def media_duration(
     path: Path,
@@ -443,7 +368,6 @@ def media_duration(
     """
 
     try:
-
         result = subprocess.run(
             [
                 "ffprobe",
@@ -460,9 +384,7 @@ def media_duration(
             check=False,
         )
 
-        return float(
-            result.stdout.strip()
-        )
+        return float(result.stdout.strip())
 
     except (OSError, ValueError, subprocess.SubprocessError):
         return 0.0
@@ -489,7 +411,6 @@ def acquire(
         return cached
 
     if media.stream:
-
         from .sources import youtube
 
         return youtube.audio_download(

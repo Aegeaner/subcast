@@ -162,23 +162,27 @@ def test_other_urls_are_not(url: str):
 
 
 def test_a_handle_gains_a_videos_listing():
-    assert flatten_url(
-        "https://www.youtube.com/@Someone"
-    ) == "https://www.youtube.com/@Someone/videos"
+    assert (
+        flatten_url("https://www.youtube.com/@Someone")
+        == "https://www.youtube.com/@Someone/videos"
+    )
 
-    assert flatten_url(
-        "https://www.youtube.com/@Someone/"
-    ) == "https://www.youtube.com/@Someone/videos"
+    assert (
+        flatten_url("https://www.youtube.com/@Someone/")
+        == "https://www.youtube.com/@Someone/videos"
+    )
 
 
 def test_channel_and_user_urls_gain_a_videos_listing():
-    assert flatten_url(
-        "https://www.youtube.com/channel/UCabc123"
-    ) == "https://www.youtube.com/channel/UCabc123/videos"
+    assert (
+        flatten_url("https://www.youtube.com/channel/UCabc123")
+        == "https://www.youtube.com/channel/UCabc123/videos"
+    )
 
-    assert flatten_url(
-        "https://www.youtube.com/user/someone"
-    ) == "https://www.youtube.com/user/someone/videos"
+    assert (
+        flatten_url("https://www.youtube.com/user/someone")
+        == "https://www.youtube.com/user/someone/videos"
+    )
 
 
 @pytest.mark.parametrize(
@@ -214,10 +218,7 @@ def test_listing_entries_skip_gaps_nested_playlists_and_missing_ids():
 
 
 def test_a_limit_stops_the_listing():
-    assert [
-        item.key
-        for item in parse_entries(playlist(), limit=2)
-    ] == ["aaa", "bbb"]
+    assert [item.key for item in parse_entries(playlist(), limit=2)] == ["aaa", "bbb"]
 
     assert len(parse_entries(playlist(), limit=0)) == 3
 
@@ -386,10 +387,7 @@ def test_a_tracks_own_entry_beats_a_translation_of_it():
 
     payload["automatic_captions"] = {}
 
-    assert (
-        parse_media(payload).captions[0].url
-        == "https://example.test/en?lang=en"
-    )
+    assert parse_media(payload).captions[0].url == "https://example.test/en?lang=en"
 
 
 def test_a_track_without_vtt_is_asked_for_vtt():
@@ -516,8 +514,7 @@ def test_a_failed_run_reports_the_last_thing_yt_dlp_said(monkeypatch):
         monkeypatch,
         returncode=1,
         stderr=(
-            "WARNING: Falling back on generic extractor\n"
-            "ERROR: Video unavailable\n"
+            "WARNING: Falling back on generic extractor\nERROR: Video unavailable\n"
         ),
     )
 
@@ -660,10 +657,13 @@ def test_downloading_audio_returns_the_file_yt_dlp_wrote(
         side_effect=write,
     )
 
-    assert audio_download(
-        f"{WATCH}abc123",
-        stem,
-    ) == tmp_path / "abc123.webm"
+    assert (
+        audio_download(
+            f"{WATCH}abc123",
+            stem,
+        )
+        == tmp_path / "abc123.webm"
+    )
 
     assert commands == [
         [
@@ -729,11 +729,14 @@ def test_downloading_captions_returns_the_vtt_yt_dlp_wrote(
         side_effect=write,
     )
 
-    assert SOURCE.caption_file(
-        f"{WATCH}abc123",
-        "en",
-        stem,
-    ) == tmp_path / "abc123.en.vtt"
+    assert (
+        SOURCE.caption_file(
+            f"{WATCH}abc123",
+            "en",
+            stem,
+        )
+        == tmp_path / "abc123.en.vtt"
+    )
 
     assert commands == [
         [
@@ -795,10 +798,7 @@ def test_a_channel_listing_is_named_after_the_channel(monkeypatch):
         result='{"title": "BBC News - Videos", "entries": []}',
     )
 
-    assert (
-        SOURCE.listing_title("https://www.youtube.com/@BBCNews")
-        == "BBC News"
-    )
+    assert SOURCE.listing_title("https://www.youtube.com/@BBCNews") == "BBC News"
 
 
 def test_a_playlist_is_named_after_itself(monkeypatch):

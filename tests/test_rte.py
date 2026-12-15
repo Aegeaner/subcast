@@ -23,23 +23,11 @@ from subcast.sources.rte import (
     show_url,
 )
 
-FIXTURE = (
-    Path(__file__).parent
-    / "fixtures"
-    / "episode_page.html"
-)
+FIXTURE = Path(__file__).parent / "fixtures" / "episode_page.html"
 
-SHOW_FIXTURE = (
-    Path(__file__).parent
-    / "fixtures"
-    / "show_page.html"
-)
+SHOW_FIXTURE = Path(__file__).parent / "fixtures" / "show_page.html"
 
-HERO_FIXTURE = (
-    Path(__file__).parent
-    / "fixtures"
-    / "show_page_hero_only.html"
-)
+HERO_FIXTURE = Path(__file__).parent / "fixtures" / "show_page_hero_only.html"
 
 
 def episode(
@@ -96,22 +84,15 @@ def fake_http_get(
     ) -> FakeResponse:
 
         if url not in pages:
+            raise AssertionError(f"fetched {url}")
 
-            raise AssertionError(
-                f"fetched {url}"
-            )
-
-        return FakeResponse(
-            pages[url]
-        )
+        return FakeResponse(pages[url])
 
     return get
 
 
 def test_clip_list_is_read_in_broadcast_order():
-    clips = find_episode_clips(
-        FIXTURE.read_text(encoding="utf-8")
-    )
+    clips = find_episode_clips(FIXTURE.read_text(encoding="utf-8"))
 
     assert len(clips) == 5
 
@@ -144,37 +125,37 @@ def test_reverse_ordered_list_is_put_back_into_broadcast_order():
         "</script>"
     )
 
-    assert [
-        title
-        for title, _ in find_episode_clips(page)
-    ] == [
+    assert [title for title, _ in find_episode_clips(page)] == [
         "7.35am Weather",
         "8.35am Weather",
     ]
 
 
 def test_cache_key_is_the_episode_uuid():
-    assert episode_key(
-        UPPER,
-        "Example Show - 18 September 2026",
-    ) == "00000abc-0000-4000-8000-000000000abc"
+    assert (
+        episode_key(
+            UPPER,
+            "Example Show - 18 September 2026",
+        )
+        == "00000abc-0000-4000-8000-000000000abc"
+    )
 
 
 def test_cache_key_falls_back_to_the_title():
-    assert episode_key(
-        "https://www.rte.ie/radio/radio1/example-show/"
-        "episodes/11812176/",
-        "Example Show",
-    ) == "Example_Show"
+    assert (
+        episode_key(
+            "https://www.rte.ie/radio/radio1/example-show/episodes/11812176/",
+            "Example Show",
+        )
+        == "Example_Show"
+    )
 
 
 def test_a_programme_page_lists_its_episodes_newest_first(monkeypatch):
     monkeypatch.setattr(
         rte,
         "http_get",
-        fake_http_get(
-            {SHOW: SHOW_FIXTURE.read_text(encoding="utf-8")}
-        ),
+        fake_http_get({SHOW: SHOW_FIXTURE.read_text(encoding="utf-8")}),
     )
 
     items = SOURCE.episodes(SHOW)
@@ -200,16 +181,10 @@ def test_a_programme_page_lists_its_episodes_newest_first(monkeypatch):
     ]
 
     # the clip list RTÉ publishes beside the episodes is not episodes
-    assert all(
-        "/episodes/" in item.url
-        for item in items
-    )
+    assert all("/episodes/" in item.url for item in items)
 
     # what the programme airs, for a clip list that names a clock time
-    assert [
-        item.clock_start
-        for item in items
-    ] == [13 * 3600.0] * 3
+    assert [item.clock_start for item in items] == [13 * 3600.0] * 3
 
 
 def test_a_hero_that_is_nowhere_else_is_named_by_its_own_page(monkeypatch):
@@ -305,34 +280,48 @@ def test_the_schedule_is_read_off_the_programme_page(
 def test_a_title_comes_from_the_page_that_names_itself():
     # the page states the name the site uses everywhere else, and the
     # headings around it say things like "Listen"
-    assert extract_episode_title(
-        "<h1>Listen</h1>"
-        '<meta property="og:title" content="Example Show - RTÉ Radio 1">',
-        "Example Show",
-    ) == "Example Show"
+    assert (
+        extract_episode_title(
+            "<h1>Listen</h1>"
+            '<meta property="og:title" content="Example Show - RTÉ Radio 1">',
+            "Example Show",
+        )
+        == "Example Show"
+    )
 
-    assert extract_episode_title(
-        '<meta property="og:title"'
-        ' content="Example Show - 13th September 2026">',
-        "Example Show",
-    ) == "Example Show - 13th September 2026"
+    assert (
+        extract_episode_title(
+            '<meta property="og:title" content="Example Show - 13th September 2026">',
+            "Example Show",
+        )
+        == "Example Show - 13th September 2026"
+    )
 
     # a page with no page title falls back to its heading, then to what
     # it calls itself, then to what the caller knows
-    assert extract_episode_title(
-        "<h1>Example Show - 18 September 2026</h1>",
-        "Example Show",
-    ) == "Example Show - 18 September 2026"
+    assert (
+        extract_episode_title(
+            "<h1>Example Show - 18 September 2026</h1>",
+            "Example Show",
+        )
+        == "Example Show - 18 September 2026"
+    )
 
-    assert extract_episode_title(
-        "<title>Example Show - RTÉ Radio 1</title>",
-        "Example Show",
-    ) == "Example Show"
+    assert (
+        extract_episode_title(
+            "<title>Example Show - RTÉ Radio 1</title>",
+            "Example Show",
+        )
+        == "Example Show"
+    )
 
-    assert extract_episode_title(
-        "<html></html>",
-        "Example Show",
-    ) == "Example Show"
+    assert (
+        extract_episode_title(
+            "<html></html>",
+            "Example Show",
+        )
+        == "Example Show"
+    )
 
 
 @pytest.mark.parametrize(

@@ -20,10 +20,7 @@ from subcast.sources.bloomberg import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
-SERIES = (
-    "https://www.bloomberg.com/podcasts/"
-    "series/example-show"
-)
+SERIES = "https://www.bloomberg.com/podcasts/series/example-show"
 
 SHOW = "https://omny.fm/shows/example-show"
 
@@ -32,16 +29,12 @@ FEED = "https://www.omnycontent.com/d/playlist/example/podcast.rss"
 
 def show_page() -> str:
 
-    return (
-        FIXTURES / "bloomberg_show.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "bloomberg_show.html").read_text(encoding="utf-8")
 
 
 def feed_text() -> str:
 
-    return (
-        FIXTURES / "podcast_feed.rss"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "podcast_feed.rss").read_text(encoding="utf-8")
 
 
 def fake_fetch(
@@ -53,10 +46,7 @@ def fake_fetch(
     ) -> str:
 
         if url not in pages:
-
-            raise AssertionError(
-                f"fetched {url}"
-            )
+            raise AssertionError(f"fetched {url}")
 
         return pages[url]
 
@@ -85,10 +75,7 @@ def test_a_series_page_is_read_as_the_show_it_is_published_as(
 
     items = SOURCE.episodes(SERIES)
 
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Episode One",
         "Episode Two",
         "Episode Three",
@@ -115,7 +102,6 @@ def test_a_shallow_listing_asks_the_feed_for_no_more_than_it_plays(
         asked.append(url)
 
         if url == SHOW:
-
             return show_page()
 
         return feed_text()

@@ -20,6 +20,7 @@ def escape_ffmetadata(
 
     return text
 
+
 def write_chapters_file(
     segments: list[tuple[float, float, str]],
     title: str,
@@ -36,7 +37,6 @@ def write_chapters_file(
     ]
 
     for start, end, segment_title in segments:
-
         lines.extend(
             [
                 "[CHAPTER]",
@@ -48,9 +48,7 @@ def write_chapters_file(
             ]
         )
 
-    temp_path = path.with_name(
-        path.name + ".part"
-    )
+    temp_path = path.with_name(path.name + ".part")
 
     temp_path.write_text(
         "\n".join(lines) + "\n",

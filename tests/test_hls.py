@@ -91,12 +91,10 @@ def test_a_playlist_that_makes_no_sense_is_refused():
     """
 
     with pytest.raises(hls.Unavailable):
-
         hls.parse(
             "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:soon\n#EXTINF:5.0,\nseg1.ts\n",
             "https://manifest.test/pl.m3u8",
         )
-
 
 
 class FakeResponse:
@@ -124,7 +122,6 @@ def test_a_session_that_is_over_is_not_the_same_as_a_request_that_failed(
     )
 
     with pytest.raises(hls.Expired):
-
         hls.read("https://manifest.test/pl.m3u8")
 
     monkeypatch.setattr(
@@ -134,7 +131,6 @@ def test_a_session_that_is_over_is_not_the_same_as_a_request_that_failed(
     )
 
     with pytest.raises(hls.Unavailable):
-
         hls.fetch("https://manifest.test/seg.ts")
 
 

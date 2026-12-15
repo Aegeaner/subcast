@@ -89,8 +89,7 @@ def test_a_failure_is_carried_rather_than_raised():
 
     assert job.wait() is None
     assert job.failure_message() == (
-        "    Subtitles failed: the published captions were empty; "
-        "playing without them."
+        "    Subtitles failed: the published captions were empty; playing without them."
     )
 
 
@@ -137,7 +136,6 @@ def test_a_track_youtube_refuses_is_followed_by_the_one_it_came_from(
         asked.append(url)
 
         if "tlang=" in url:
-
             raise requests.HTTPError(
                 "429 Too Many Requests",
                 response=FakeResponse(429),
@@ -343,15 +341,11 @@ def test_a_model_on_disk_is_read_without_asking_the_hub():
         asked.append(options)
 
         if options.get("local_files_only"):
-
             raise RuntimeError("no cached snapshot")
 
         return "fetched"
 
-    assert (
-        subtitles._loaded(not_on_disk, "small.en", "cuda", "float16")
-        == "fetched"
-    )
+    assert subtitles._loaded(not_on_disk, "small.en", "cuda", "float16") == "fetched"
 
     assert asked[0]["local_files_only"] is True
     assert "local_files_only" not in asked[1]
@@ -364,10 +358,7 @@ def test_a_model_on_disk_is_read_without_asking_the_hub():
 
         return "cached"
 
-    assert (
-        subtitles._loaded(on_disk, "small.en", "cuda", "float16")
-        == "cached"
-    )
+    assert subtitles._loaded(on_disk, "small.en", "cuda", "float16") == "cached"
 
     # read from disk, and only once: nothing asks the Hub for it
     assert asked == [
@@ -617,7 +608,6 @@ def wait_for(check, timeout: float = 5.0) -> bool:
     deadline = time.monotonic() + timeout
 
     while time.monotonic() < deadline:
-
         if check():
             return True
 
@@ -701,11 +691,7 @@ def test_a_file_is_heard_while_it_plays(monkeypatch, tmp_path: Path):
         (20.0, 30.0, "The last thing said."),
     ]
 
-    saved = (
-        subtitles.cache_stem(item)
-        .with_suffix(".srt")
-        .read_text(encoding="utf-8")
-    )
+    saved = subtitles.cache_stem(item).with_suffix(".srt").read_text(encoding="utf-8")
 
     assert "The last thing said." in saved
     assert captioning.revision() > 1
@@ -727,8 +713,17 @@ def test_a_long_sentence_is_drawn_where_its_words_were_said(
     enough to be split, with the error inside those reaching two seconds.
     """
 
-    first = [Word(index * 0.05, index * 0.05 + 0.05, f" word{index}") for index in range(15)]
-    second = [Word(8.0 + index * 0.4, 8.0 + index * 0.4 + 0.4, f" word{index + 15}") for index in range(15)]
+    first = [
+        Word(index * 0.05, index * 0.05 + 0.05, f" word{index}") for index in range(15)
+    ]
+    second = [
+        Word(
+            8.0 + index * 0.4,
+            8.0 + index * 0.4 + 0.4,
+            f" word{index + 15}",
+        )
+        for index in range(15)
+    ]
 
     sentence = "".join(word.word for word in first + second).strip()
 
@@ -763,8 +758,7 @@ def test_a_long_sentence_is_drawn_where_its_words_were_said(
     taken = 0
 
     for piece_start, piece_end, piece in pieces:
-
-        held = words[taken:taken + len(piece.split())]
+        held = words[taken : taken + len(piece.split())]
         taken += len(held)
 
         assert piece_start == pytest.approx(held[0].start)
@@ -847,9 +841,7 @@ def test_a_run_that_ends_first_keeps_what_it_heard(monkeypatch, tmp_path: Path):
     gate.set()
 
     assert "The first thing said." in (
-        subtitles.cache_stem(item)
-        .with_suffix(".srt")
-        .read_text(encoding="utf-8")
+        subtitles.cache_stem(item).with_suffix(".srt").read_text(encoding="utf-8")
     )
 
     assert not subtitles.has_transcript(item)
@@ -971,10 +963,9 @@ def streaming(
     def range_of(url, headers, first, last):
 
         if fetched is not None:
-
             fetched.append((first, last))
 
-        return body[first:last + 1]
+        return body[first : last + 1]
 
     monkeypatch.setattr(subtitles, "fetch_range", range_of)
 
@@ -1033,10 +1024,7 @@ def test_a_stream_is_heard_a_span_at_a_time(monkeypatch, tmp_path: Path):
     # rest of the item, fetched two seconds of it back to cover the cut
     assert fetched == [(0, 49), (30, 511)]
 
-    assert [
-        (start, text)
-        for start, _end, text in captioning.cues()
-    ] == [
+    assert [(start, text) for start, _end, text in captioning.cues()] == [
         (1.5, "the word the cut landed in"),
         (2.5, "00000.mp3"),
         # 3.0 is where the second span starts (5.0 less the 2.0 overlap),
@@ -1106,10 +1094,7 @@ def test_a_span_the_model_timed_none_of_drops_its_opening_line(
 
     assert wait_for(lambda: subtitles.has_transcript(item))
 
-    assert [
-        (start, text)
-        for start, _end, text in captioning.cues()
-    ] == [
+    assert [(start, text) for start, _end, text in captioning.cues()] == [
         (1.5, "the word the cut landed in"),
         (2.5, "00000.mp3"),
         (27.1, "00001.mp3"),
@@ -1160,10 +1145,9 @@ def test_a_stream_that_stops_early_keeps_nothing(monkeypatch, tmp_path: Path):
         calls.append(first)
 
         if len(calls) > 1:
-
             raise RuntimeError("the stream stopped")
 
-        return body[first:last + 1]
+        return body[first : last + 1]
 
     captioning, item = streaming(monkeypatch, tmp_path, body)
 

@@ -73,17 +73,12 @@ def parse_feed(
     """
 
     try:
-
         root = ElementTree.fromstring(text)
 
     except ElementTree.ParseError as error:
-
-        raise RuntimeError(
-            f"that URL did not answer with a feed: {error}"
-        ) from error
+        raise RuntimeError(f"that URL did not answer with a feed: {error}") from error
 
     if _local(root.tag) != "rss":
-
         raise RuntimeError(
             "that URL is a feed of a kind subcast does not read; "
             "RSS is what podcast feeds are published as"
@@ -92,17 +87,11 @@ def parse_feed(
     channel = _first(root, "channel")
 
     if channel is None:
-
-        raise RuntimeError(
-            "that feed has no channel to read"
-        )
+        raise RuntimeError("that feed has no channel to read")
 
     items = [
         item
-        for item in (
-            feed_item(entry, source)
-            for entry in _children(channel, "item")
-        )
+        for item in (feed_item(entry, source) for entry in _children(channel, "item"))
         if item is not None
     ]
 
@@ -121,16 +110,12 @@ def feed_link(
     """
 
     for tag in FEED_LINK_RE.findall(page_html):
-
         match = HREF_RE.search(tag)
 
         if match:
-
             return unescape(match.group(1))
 
-    raise RuntimeError(
-        "that show page links no feed to read"
-    )
+    raise RuntimeError("that show page links no feed to read")
 
 
 def feed_item(
@@ -148,7 +133,6 @@ def feed_item(
     audio = audio_url(entry)
 
     if not audio:
-
         return None
 
     return Media(
@@ -174,28 +158,22 @@ def audio_url(
     """
 
     for child in entry:
-
         if _local(child.tag) != "enclosure":
-
             continue
 
         url = (child.get("url") or "").strip()
         kind = (child.get("type") or "").strip().lower()
 
         if url and (not kind or kind.startswith("audio/")):
-
             return url
 
     for child in entry:
-
         if _local(child.tag) != "content":
-
             continue
 
         url = (child.get("url") or "").strip()
 
         if url and (child.get("type") or "").lower().startswith("audio/"):
-
             return url
 
     return ""
@@ -212,27 +190,20 @@ def duration_seconds(
     """
 
     if not text.strip():
-
         return None
 
     parts = text.strip().split(":")
 
     if len(parts) > 3:
-
         return None
 
     seconds = 0.0
 
     for part in parts:
-
         try:
-
-            seconds = seconds * 60 + float(
-                part.replace(",", ".")
-            )
+            seconds = seconds * 60 + float(part.replace(",", "."))
 
         except ValueError:
-
             return None
 
     return seconds if seconds > 0 else None
@@ -255,11 +226,7 @@ def _children(
     element,
     name: str,
 ) -> list:
-    return [
-        child
-        for child in element
-        if _local(child.tag) == name
-    ]
+    return [child for child in element if _local(child.tag) == name]
 
 
 def _first(
@@ -284,7 +251,6 @@ def _text(
     )
 
     if child is None:
-
         return ""
 
     return (child.text or "").strip()
@@ -322,9 +288,7 @@ class FeedSource:
         The feed's own text, asked for as much of it as this run needs.
         """
 
-        return fetch_text(
-            self.feed_url(url)
-        )
+        return fetch_text(self.feed_url(url))
 
     def reading(
         self,
@@ -384,10 +348,7 @@ class FeedSource:
         )
 
         if not title:
-
-            raise RuntimeError(
-                f"{url} does not name the feed it carries"
-            )
+            raise RuntimeError(f"{url} does not name the feed it carries")
 
         return title
 
@@ -421,22 +382,16 @@ class Podcast(FeedSource):
         parts = urlsplit(url)
 
         if parts.scheme not in ("http", "https") or not parts.netloc:
-
             return False
 
         path = parts.path.rstrip("/").lower()
 
         if path.endswith(FEED_SUFFIXES):
-
             return True
 
         host = parts.netloc.lower()
 
-        if any(
-            host == known or host.endswith(f".{known}")
-            for known in FEED_HOSTS
-        ):
-
+        if any(host == known or host.endswith(f".{known}") for known in FEED_HOSTS):
             return True
 
         return path.rsplit("/", 1)[-1] in FEED_TAILS

@@ -124,11 +124,8 @@ def terminal_size() -> tuple[int, int]:
     """
 
     for stream in (sys.stdout, sys.stderr, sys.stdin):
-
         try:
-            size = os.get_terminal_size(
-                stream.fileno()
-            )
+            size = os.get_terminal_size(stream.fileno())
 
         except (AttributeError, OSError, ValueError):
             continue
@@ -136,9 +133,7 @@ def terminal_size() -> tuple[int, int]:
         if size.columns > 0 and size.lines > 0:
             return size.columns, size.lines
 
-    fallback = shutil.get_terminal_size(
-        fallback=(80, 24)
-    )
+    fallback = shutil.get_terminal_size(fallback=(80, 24))
 
     return fallback.columns, fallback.lines
 
@@ -193,9 +188,7 @@ def in_kitty() -> bool:
     protocol belongs to.
     """
 
-    return bool(
-        os.environ.get("KITTY_WINDOW_ID")
-    ) or "kitty" in os.environ.get(
+    return bool(os.environ.get("KITTY_WINDOW_ID")) or "kitty" in os.environ.get(
         "TERM",
         "",
     )
@@ -215,10 +208,7 @@ def supports_scaled_text(
     if not in_kitty():
         return False
 
-    if not (
-        sys.stdin.isatty()
-        and sys.stdout.isatty()
-    ):
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return False
 
     descriptor = sys.stdin.fileno()
@@ -227,15 +217,12 @@ def supports_scaled_text(
     try:
         tty.setraw(descriptor)
 
-        return _probe_scaled_text(
-            timeout
-        )
+        return _probe_scaled_text(timeout)
 
     except (OSError, termios.error):
         return False
 
     finally:
-
         termios.tcsetattr(
             descriptor,
             termios.TCSADRAIN,
@@ -247,20 +234,11 @@ def _probe_scaled_text(
     timeout: float,
 ) -> bool:
 
-    sys.stdout.write(
-        f"{SAVE_CURSOR}{SIZING_QUERY}"
-    )
+    sys.stdout.write(f"{SAVE_CURSOR}{SIZING_QUERY}")
 
-    sys.stdout.write(
-        "\x1b]66;w=2; \x07"
-        f"{SIZING_QUERY}"
-    )
+    sys.stdout.write(f"\x1b]66;w=2; \x07{SIZING_QUERY}")
 
-    sys.stdout.write(
-        "\x1b]66;s=2; \x07"
-        f"{SIZING_QUERY}"
-        f"{CLEAR_LINE}{RESTORE_CURSOR}"
-    )
+    sys.stdout.write(f"\x1b]66;s=2; \x07{SIZING_QUERY}{CLEAR_LINE}{RESTORE_CURSOR}")
 
     sys.stdout.flush()
 
@@ -274,10 +252,7 @@ def _probe_scaled_text(
 
     first, second, third = positions
 
-    return (
-        second - first >= 2
-        and third - second >= 2
-    )
+    return second - first >= 2 and third - second >= 2
 
 
 def _read_positions(
@@ -294,11 +269,7 @@ def _read_positions(
 
     descriptor = sys.stdin.fileno()
 
-    while (
-        len(columns) < count
-        and time.monotonic() < deadline
-    ):
-
+    while len(columns) < count and time.monotonic() < deadline:
         remaining = deadline - time.monotonic()
 
         # A terminal that never answers must not hold up playback, so
@@ -331,14 +302,9 @@ def _read_positions(
         )
 
         while "R" in buffer:
+            report, _, buffer = buffer.partition("R")
 
-            report, _, buffer = buffer.partition(
-                "R"
-            )
-
-            _, _, tail = report.rpartition(
-                "["
-            )
+            _, _, tail = report.rpartition("[")
 
             parts = tail.split(";")
 
@@ -404,11 +370,7 @@ def progress_line(
 
     filled = round(fraction * cells)
 
-    bar = (
-        "  "
-        + "█" * filled
-        + "░" * (cells - filled)
-    )
+    bar = "  " + "█" * filled + "░" * (cells - filled)
 
     return label + bar + percent
 
@@ -431,15 +393,13 @@ def frame(
     title = ""
 
     for start, end, segment_title in segments:
-
         if start <= position < end:
             title = segment_title
             break
 
     active: int | None = None
 
-    for index, (start, end, text) in enumerate(cues):
-
+    for index, (start, end, _text) in enumerate(cues):
         if start <= position < end:
             active = index
             break
@@ -457,7 +417,6 @@ def frame(
     room = CAPTION_LINES - len(current)
 
     if active > 0 and room > 0:
-
         previous = textwrap.wrap(
             " ".join(cues[active - 1][2].split()),
             width=width,
@@ -492,10 +451,7 @@ def clear_block(
     parts = [SAVE_CURSOR]
 
     for offset in range(BLOCK_ROWS * scale):
-
-        parts.append(
-            f"\x1b[{first_row + offset};1H{CLEAR_LINE}"
-        )
+        parts.append(f"\x1b[{first_row + offset};1H{CLEAR_LINE}")
 
     parts.append(RESTORE_CURSOR)
 
@@ -527,9 +483,7 @@ def draw(
     scroll the screen out from under the playback.
     """
 
-    lines = [
-        title + (MUTED_MARK if muted else "")
-    ]
+    lines = [title + (MUTED_MARK if muted else "")]
 
     lines.extend(history)
     lines.extend(current)
@@ -537,7 +491,7 @@ def draw(
     while len(lines) < BLOCK_ROWS - PROGRESS_ROWS:
         lines.append("")
 
-    lines = lines[:BLOCK_ROWS - PROGRESS_ROWS]
+    lines = lines[: BLOCK_ROWS - PROGRESS_ROWS]
 
     lines.append(progress)
 
@@ -557,12 +511,7 @@ def draw(
     colours = [TITLE_COLOUR]
 
     for index in range(1, BLOCK_ROWS - PROGRESS_ROWS):
-
-        colours.append(
-            HISTORY_COLOUR
-            if index <= len(history)
-            else CAPTION_COLOUR
-        )
+        colours.append(HISTORY_COLOUR if index <= len(history) else CAPTION_COLOUR)
 
     colours.append(PROGRESS_COLOUR)
 
@@ -570,25 +519,17 @@ def draw(
         zip(
             lines,
             colours,
+            strict=True,
         )
     ):
-
         row = first_row + index * scale
 
         # Every row the line occupies is cleared, otherwise a longer
         # line would leave its tail behind.
         for offset in range(scale):
+            parts.append(f"\x1b[{row + offset};1H{CLEAR_LINE}")
 
-            parts.append(
-                f"\x1b[{row + offset};1H{CLEAR_LINE}"
-            )
-
-        parts.append(
-            f"\x1b[{row};1H"
-            f"{colour}"
-            f"{scaled_text(line[:width], scale)}"
-            f"{RESET}"
-        )
+        parts.append(f"\x1b[{row};1H{colour}{scaled_text(line[:width], scale)}{RESET}")
 
     parts.append(RESTORE_CURSOR)
 
@@ -630,17 +571,8 @@ def play(
     this loop, which owns the block they would otherwise land in.
     """
 
-    if (
-        scale is None
-        or scale > 1
-    ) and not supports_scaled_text():
-
-        if (
-            warn_about_scale
-            and scale is not None
-            and scale > 1
-        ):
-
+    if (scale is None or scale > 1) and not supports_scaled_text():
+        if warn_about_scale and scale is not None and scale > 1:
             print(
                 f"    This terminal cannot render text at {scale}x; "
                 "captions stay at normal size.",
@@ -688,14 +620,12 @@ def _play_once(
         "--no-video",
         "--force-window=no",
         "--cache=yes",
-
         # The block is ours. mpv prints subtitle text in the terminal
         # whatever --term-osd says, and would also auto-load the .srt
         # sitting next to the episode, so both have to be turned off.
         "--sub-auto=no",
         "--term-osd=no",
         "--term-status-msg=",
-
         # Informational output would scroll the screen and move the
         # rows the block is pinned to; warnings and errors still show.
         "--msg-level=all=warn",
@@ -704,7 +634,6 @@ def _play_once(
     ]
 
     if stream:
-
         # A page URL (YouTube): mpv resolves it through yt-dlp, and the
         # block only cares about the audio - which on a broadcast means the
         # cheapest format carrying sound, since it has no audio-only one.
@@ -720,18 +649,11 @@ def _play_once(
         )
 
     if chapters_path is not None:
+        command.append(f"--chapters-file={chapters_path}")
 
-        command.append(
-            f"--chapters-file={chapters_path}"
-        )
+    command.append(str(url))
 
-    command.append(
-        str(url)
-    )
-
-    process = subprocess.Popen(
-        command
-    )
+    process = subprocess.Popen(command)
 
     try:
         return _follow(
@@ -744,7 +666,6 @@ def _play_once(
         )
 
     finally:
-
         if process.poll() is None:
             process.terminate()
 
@@ -784,7 +705,6 @@ def _follow(
     failure = subtitles.failure_message()
 
     if failure is not None:
-
         print(failure, flush=True)
 
     # A broadcast's captions are never finished: what settles there is the
@@ -793,7 +713,6 @@ def _follow(
     live = settled if isinstance(settled, GrowingCaptions) else None
 
     if live is not None:
-
         # The capture begins when something is watching the broadcast: an
         # item prepared for later has nothing playing to be in step with.
         live.start()
@@ -803,15 +722,11 @@ def _follow(
 
     reported = False
 
-    client = connect(
-        socket_path
-    )
+    client = connect(socket_path)
 
     if client is None:
-
         print(
-            "    Could not reach mpv over IPC; "
-            "captions will not be drawn.",
+            "    Could not reach mpv over IPC; captions will not be drawn.",
             flush=True,
         )
 
@@ -824,25 +739,15 @@ def _follow(
     saved = 0.0
 
     try:
-
         while process.poll() is None:
+            position = client.get("time-pos")
 
-            position = client.get(
-                "time-pos"
-            )
+            duration = client.get("duration")
 
-            duration = client.get(
-                "duration"
-            )
-
-            muted = bool(
-                client.get("mute")
-            )
+            muted = bool(client.get("mute"))
 
             if position is None:
-
                 if key.wait(POLL_SECONDS):
-
                     drawn = ""
 
                 continue
@@ -850,20 +755,13 @@ def _follow(
             seconds = float(position)
 
             if live is not None:
-
                 # The live edge is what places a caption: what mpv has read
                 # up to is the audio being captured at that moment.
-                edge = client.get(
-                    "demuxer-cache-time"
-                )
+                edge = client.get("demuxer-cache-time")
 
                 live.sample(
                     time.monotonic(),
-                    float(
-                        edge
-                        if edge is not None
-                        else seconds
-                    ),
+                    float(edge if edge is not None else seconds),
                 )
 
                 cues = live.cues()
@@ -871,18 +769,14 @@ def _follow(
                 notes = live.take_notes()
 
                 if not reported:
-
                     failure = live.failure_message()
 
                     if failure is not None:
-
                         reported = True
                         notes.append(failure)
 
                 if notes:
-
                     for note in notes:
-
                         print(note, flush=True)
 
                     # Something was printed over the block: the next
@@ -891,11 +785,7 @@ def _follow(
 
             # The block already knows where playback is, so remembering it
             # for the next run costs one write every few seconds.
-            if (
-                positions is not None
-                and seconds - saved >= SAVE_SECONDS
-            ):
-
+            if positions is not None and seconds - saved >= SAVE_SECONDS:
                 saved = seconds
 
                 positions.update(
@@ -907,9 +797,7 @@ def _follow(
             columns, lines = terminal_size()
 
             board_scale = effective_scale(
-                scale
-                if scale is not None
-                else auto_scale(columns),
+                scale if scale is not None else auto_scale(columns),
                 max(lines, BLOCK_ROWS),
                 columns,
             )
@@ -942,9 +830,7 @@ def _follow(
             )
 
             if geometry != (lines, columns, board_scale):
-
                 if geometry is not None:
-
                     # The window changed size: wipe the block where it
                     # used to sit before moving it.
                     sys.stdout.write(
@@ -960,14 +846,12 @@ def _follow(
                 geometry = (lines, columns, board_scale)
 
             if screen != drawn:
-
                 drawn = screen
 
                 sys.stdout.write(screen)
                 sys.stdout.flush()
 
             if key.wait(POLL_SECONDS):
-
                 # Something was printed over the block: the next redraw has
                 # to put it back.
                 drawn = ""
@@ -975,11 +859,9 @@ def _follow(
         return process.returncode
 
     except KeyboardInterrupt:
-
         return 130
 
     finally:
-
         # Hand the bottom rows back, and remember where the shell left
         # the cursor.
         final_columns, final_lines = terminal_size()
@@ -995,9 +877,7 @@ def _follow(
                 ),
                 columns=final_columns,
                 scale=effective_scale(
-                    scale
-                    if scale is not None
-                    else auto_scale(final_columns),
+                    scale if scale is not None else auto_scale(final_columns),
                     max(final_lines, BLOCK_ROWS),
                     final_columns,
                 ),
@@ -1007,4 +887,3 @@ def _follow(
         sys.stdout.flush()
 
         client.close()
-

@@ -52,7 +52,6 @@ def seed() -> list[Feed]:
     """
 
     if config.feeds_path().exists():
-
         return load()
 
     return add(
@@ -71,24 +70,17 @@ def load() -> list[Feed]:
     """
 
     try:
-
-        raw = json.loads(
-            config.feeds_path().read_text(
-                encoding="utf-8"
-            )
-        )
+        raw = json.loads(config.feeds_path().read_text(encoding="utf-8"))
 
     except (OSError, ValueError):
         return []
 
     if not isinstance(raw, list):
-
         return []
 
     feeds: list[Feed] = []
 
     for entry in raw:
-
         if not isinstance(entry, dict):
             continue
 
@@ -101,7 +93,6 @@ def load() -> list[Feed]:
             and isinstance(url, str)
             and url.strip()
         ):
-
             feeds.append(
                 Feed(
                     name=name.strip(),
@@ -159,13 +150,10 @@ def add(
     feeds = load()
 
     for feed in feeds:
-
         if feed.name.lower() != name.lower():
-
             continue
 
         if feed.url == url:
-
             return feeds
 
         raise RuntimeError(
@@ -194,14 +182,9 @@ def remove(
 
     feeds = load()
 
-    kept = [
-        feed
-        for feed in feeds
-        if feed.name.lower() != name.lower()
-    ]
+    kept = [feed for feed in feeds if feed.name.lower() != name.lower()]
 
     if len(kept) == len(feeds):
-
         raise RuntimeError(_no_such(name))
 
     save(kept)
@@ -224,13 +207,10 @@ def find(
     wanted = name.strip().lower()
 
     for feed in feeds:
-
         if feed.name.lower() == wanted:
-
             return feed
 
     if wanted.isdigit() and 1 <= int(wanted) <= len(feeds):
-
         return feeds[int(wanted) - 1]
 
     raise RuntimeError(_no_such(name))
@@ -250,7 +230,6 @@ def source_of(
     from .sources import detect
 
     try:
-
         return detect(url).name
 
     except RuntimeError:
@@ -278,7 +257,6 @@ def title_for(
     )
 
     if naming is None:
-
         raise RuntimeError(
             "--add-feed names a feed after the listing it saves, which "
             "not every source can be asked for; give --name for this one"

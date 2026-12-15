@@ -49,7 +49,6 @@ class Cached:
         """
 
         if wanted is None:
-
             return self.limit is None
 
         return self.limit is None or self.limit >= wanted
@@ -63,7 +62,6 @@ class Cached:
         """
 
         if wanted is None:
-
             return self.items
 
         return self.items[:wanted]
@@ -77,15 +75,9 @@ def path(
     Where a listing is kept: one file per URL, named after it.
     """
 
-    digest = hashlib.sha256(
-        url.encode()
-    ).hexdigest()[:16]
+    digest = hashlib.sha256(url.encode()).hexdigest()[:16]
 
-    return (
-        config.cache_dir(source)
-        / "listings"
-        / f"{digest}.json"
-    )
+    return config.cache_dir(source) / "listings" / f"{digest}.json"
 
 
 def read(
@@ -97,35 +89,26 @@ def read(
     """
 
     try:
-
-        raw = json.loads(
-            path(source, url).read_text(
-                encoding="utf-8"
-            )
-        )
+        raw = json.loads(path(source, url).read_text(encoding="utf-8"))
 
     except (OSError, ValueError):
         return None
 
     if not isinstance(raw, dict) or raw.get("url") != url:
-
         return None
 
     fetched = raw.get("fetched")
     limit = raw.get("limit")
 
     if not isinstance(fetched, (int, float)):
-
         return None
 
     if time.time() - float(fetched) > KEEP_FOR:
-
         return None
 
     items: list[Media] = []
 
     for entry in raw.get("items") or []:
-
         if not isinstance(entry, dict):
             continue
 
@@ -133,8 +116,11 @@ def read(
         title = entry.get("title")
         item_url = entry.get("url")
 
-        if not (isinstance(key, str) and isinstance(title, str) and isinstance(item_url, str)):
-
+        if not (
+            isinstance(key, str)
+            and isinstance(title, str)
+            and isinstance(item_url, str)
+        ):
             continue
 
         duration = entry.get("duration")
@@ -146,35 +132,22 @@ def read(
                 key=key,
                 title=title,
                 url=item_url,
-                kind=(
-                    kind
-                    if isinstance(kind, str) and kind
-                    else "video"
-                ),
+                kind=(kind if isinstance(kind, str) and kind else "video"),
                 duration=(
-                    float(duration)
-                    if isinstance(duration, (int, float))
-                    else None
+                    float(duration) if isinstance(duration, (int, float)) else None
                 ),
                 stream=bool(entry.get("stream", True)),
-                captions=_caption_tuple(
-                    entry.get("captions")
-                ),
+                captions=_caption_tuple(entry.get("captions")),
             )
         )
 
     if not items:
-
         return None
 
     return Cached(
         url=url,
         fetched=float(fetched),
-        limit=(
-            int(limit)
-            if isinstance(limit, (int, float))
-            else None
-        ),
+        limit=(int(limit) if isinstance(limit, (int, float)) else None),
         items=items,
     )
 
@@ -192,20 +165,17 @@ def _caption_tuple(
     """
 
     if not isinstance(raw, list):
-
         return ()
 
     tracks: list[Captions] = []
 
     for entry in raw:
-
         if not isinstance(entry, dict):
             continue
 
         url = entry.get("url")
 
         if not isinstance(url, str) or not url:
-
             continue
 
         language = entry.get("language")
@@ -213,17 +183,9 @@ def _caption_tuple(
 
         tracks.append(
             Captions(
-                language=(
-                    language
-                    if isinstance(language, str) and language
-                    else "en"
-                ),
+                language=(language if isinstance(language, str) and language else "en"),
                 url=url,
-                ext=(
-                    ext
-                    if isinstance(ext, str) and ext
-                    else "vtt"
-                ),
+                ext=(ext if isinstance(ext, str) and ext else "vtt"),
             )
         )
 

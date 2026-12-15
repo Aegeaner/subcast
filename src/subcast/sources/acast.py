@@ -76,31 +76,19 @@ def page_feed(
     each feed found is offered instead.
     """
 
-    shows = {
-        match.group("show").lower()
-        for match in STREAM_RE.finditer(page_html)
-    }
+    shows = {match.group("show").lower() for match in STREAM_RE.finditer(page_html)}
 
     if not shows:
-
-        raise RuntimeError(
-            "that page carries no podcast audio to read"
-        )
+        raise RuntimeError("that page carries no podcast audio to read")
 
     if len(shows) > 1:
-
         raise RuntimeError(
             "that page carries more than one podcast; play one of them "
             "from its feed: "
-            + ", ".join(
-                FEED_URL.format(show=show)
-                for show in sorted(shows)
-            )
+            + ", ".join(FEED_URL.format(show=show) for show in sorted(shows))
         )
 
-    return FEED_URL.format(
-        show=shows.pop()
-    )
+    return FEED_URL.format(show=shows.pop())
 
 
 class Acast(FeedSource):
@@ -119,17 +107,14 @@ class Acast(FeedSource):
         parts = urlsplit(url)
 
         if parts.scheme not in ("http", "https") or not parts.netloc:
-
             return False
 
         host = parts.netloc.lower()
 
         if host in SHOW_HOSTS:
-
             return SHOW_RE.search(parts.path) is not None
 
         if host in PUBLISHER_HOSTS:
-
             return PUBLISHER_RE.search(parts.path) is not None
 
         return False
@@ -146,7 +131,6 @@ class Acast(FeedSource):
         page = fetch_text(url)
 
         if urlsplit(url).netloc.lower() in SHOW_HOSTS:
-
             return feed_link(page)
 
         return page_feed(page)

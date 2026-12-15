@@ -9,7 +9,7 @@ process is short.
 git clone https://github.com/Aegeaner/subcast
 cd subcast
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[subs,dev]"
+pip install -e ".[subs,youtube,dev]"
 playwright install chromium
 ```
 
@@ -18,12 +18,13 @@ System packages: `mpv` for playback, `ffmpeg`/`ffprobe` for duration probing.
 ## Checks before a pull request
 
 ```
-uvx ruff==0.16.8 check src tests
+uvx ruff==0.17.7 check src tests
+uvx ruff==0.17.7 format --check src tests
 pytest
 ```
 
-Both must pass. The lint command is pinned on purpose: ruff adds rules to its
-default set between releases, so the `ruff` on `PATH` can pass while CI fails.
+All must pass. The lint command is pinned on purpose: ruff changes rules and
+formatting between releases, so the `ruff` on `PATH` can pass while CI fails.
 The test suite is offline and must stay that way: no network access, no
 sleeping, and no dependence on a show being published today.
 

@@ -39,30 +39,22 @@ PROGRAMME = bbc.PROGRAMME_API.format(pid="p0000002")
 
 def brand_page() -> str:
 
-    return (
-        FIXTURES / "bbc_brand_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "bbc_brand_page.html").read_text(encoding="utf-8")
 
 
 def category_page() -> str:
 
-    return (
-        FIXTURES / "bbc_category_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "bbc_category_page.html").read_text(encoding="utf-8")
 
 
 def play_page() -> str:
 
-    return (
-        FIXTURES / "bbc_play_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "bbc_play_page.html").read_text(encoding="utf-8")
 
 
 def schedules_page() -> str:
 
-    return (
-        FIXTURES / "bbc_schedules_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "bbc_schedules_page.html").read_text(encoding="utf-8")
 
 
 def paged_brand(count: int, first: int = 1) -> str:
@@ -82,7 +74,6 @@ def paged_brand(count: int, first: int = 1) -> str:
     ]
 
     for number in range(first, first + count):
-
         contents.append(
             {
                 "type": "audio-episode",
@@ -135,7 +126,6 @@ def programme_json(
     """
 
     if versions == "one":
-
         versions = [
             {
                 "pid": "v0000002",
@@ -145,7 +135,6 @@ def programme_json(
         ]
 
     if versions == "aired":
-
         # what a programme that has aired lists: the version it aired as,
         # and the one published for download beside it
         versions = [
@@ -187,10 +176,7 @@ def fake_fetch(
     ) -> str:
 
         if url not in pages:
-
-            raise AssertionError(
-                f"fetched {url}"
-            )
+            raise AssertionError(f"fetched {url}")
 
         return pages[url]
 
@@ -206,44 +192,29 @@ def test_a_programme_page_lists_its_episodes_newest_first(monkeypatch):
 
     items = SOURCE.episodes(BRAND)
 
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Example Programme - 19 September 2026",
         "Example Programme - 18 September 2026",
     ]
 
-    assert [
-        item.key
-        for item in items
-    ] == [
+    assert [item.key for item in items] == [
         "p0000002",
         "p0000003",
     ]
 
-    assert [
-        item.url
-        for item in items
-    ] == [
+    assert [item.url for item in items] == [
         PLAY,
         "https://www.bbc.com/audio/play/p0000003",
     ]
 
-    assert [
-        item.duration
-        for item in items
-    ] == [
+    assert [item.duration for item in items] == [
         1589.0,
         1440.0,
     ]
 
     # the page's own card is not an episode, and the episode page is what
     # is resolved later
-    assert all(
-        item.kind == "audio" and item.stream is False
-        for item in items
-    )
+    assert all(item.kind == "audio" and item.stream is False for item in items)
 
 
 def test_a_category_page_lists_the_programmes_it_is_a_directory_of(
@@ -258,29 +229,20 @@ def test_a_category_page_lists_the_programmes_it_is_a_directory_of(
     items = SOURCE.episodes(CATEGORY)
 
     # the featured episode plays, and a programme plays its newest episode
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "The Featured Episode",
         "Example Programme",
         "Example Series",
     ]
 
-    assert [
-        item.url
-        for item in items
-    ] == [
+    assert [item.url for item in items] == [
         "https://www.bbc.com/audio/play/p0000009",
         BRAND,
         "https://www.bbc.com/audio/series/p0000004",
     ]
 
     # a programme has no length of its own to state
-    assert [
-        item.duration
-        for item in items
-    ] == [1589.0, None, None]
+    assert [item.duration for item in items] == [1589.0, None, None]
 
 
 def test_a_page_lists_the_one_episode_it_is_for(monkeypatch):
@@ -292,10 +254,7 @@ def test_a_page_lists_the_one_episode_it_is_for(monkeypatch):
 
     items = SOURCE.episodes(PLAY)
 
-    assert [
-        item.key
-        for item in items
-    ] == ["p0000002"]
+    assert [item.key for item in items] == ["p0000002"]
 
     assert items[0].duration == 1589.0
 
@@ -307,11 +266,7 @@ def test_a_deeper_listing_asks_for_the_pages_it_needs(monkeypatch):
 
         asked.append(url)
 
-        page = (
-            int(url.split("page=")[-1])
-            if "page=" in url
-            else 0
-        )
+        page = int(url.split("page=")[-1]) if "page=" in url else 0
 
         return paged_brand(
             PAGE_SIZE,
@@ -534,43 +489,28 @@ def test_a_schedules_page_lists_the_day_the_station_runs(monkeypatch):
     items = SOURCE.episodes(SCHEDULES)
 
     # the programme each part of the day is, in the order the day runs
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Example Programme",
         "Example Segment",
     ]
 
-    assert [
-        item.key
-        for item in items
-    ] == [
+    assert [item.key for item in items] == [
         "p0000002",
         "p0000007",
     ]
 
-    assert [
-        item.url
-        for item in items
-    ] == [
+    assert [item.url for item in items] == [
         PLAY,
         "https://www.bbc.com/audio/play/p0000007",
     ]
 
     # the length is the slot's own, not the episode's
-    assert [
-        item.duration
-        for item in items
-    ] == [
+    assert [item.duration for item in items] == [
         1800.0,
         240.0,
     ]
 
-    assert all(
-        item.kind == "audio" and item.stream is False
-        for item in items
-    )
+    assert all(item.kind == "audio" and item.stream is False for item in items)
 
 
 def test_a_schedule_entry_plays_the_programme_it_names(monkeypatch):
@@ -634,7 +574,6 @@ def test_the_pipeline_finds_this_source_for_its_pages():
     """
 
     for url in (BRAND, CATEGORY, PLAY):
-
         assert sources.detect(url) is SOURCE
 
 

@@ -14,9 +14,7 @@ def test_frame_shows_the_segment_title_above_the_dialogue():
         (12.0, 20.0, "8am News Bulletin"),
     ]
 
-    title, history, current = captionbar.frame(
-        cues, segments, 11.0, width=30
-    )
+    title, history, current = captionbar.frame(cues, segments, 11.0, width=30)
 
     assert title == "Weather Forecast"
     assert history == []
@@ -143,12 +141,10 @@ def test_scaled_lines_hold_half_as_many_characters():
 
 def test_scale_is_capped_by_the_space_available():
     # the block needs BLOCK_ROWS rows for every step up in size
-    assert captionbar.effective_scale(
-        3, rows=captionbar.BLOCK_ROWS * 2, columns=200
-    ) == 2
-    assert captionbar.effective_scale(
-        3, rows=captionbar.BLOCK_ROWS, columns=200
-    ) == 1
+    assert (
+        captionbar.effective_scale(3, rows=captionbar.BLOCK_ROWS * 2, columns=200) == 2
+    )
+    assert captionbar.effective_scale(3, rows=captionbar.BLOCK_ROWS, columns=200) == 1
     # and a line still has to be worth reading
     assert captionbar.effective_scale(3, rows=40, columns=40) == 2
     assert captionbar.effective_scale(3, rows=40, columns=20) == 1
@@ -282,13 +278,9 @@ def test_history_is_drawn_dimmer_than_what_is_being_said():
         columns=100,
     )
 
-    assert (
-        f"{captionbar.HISTORY_COLOUR}the previous line"
-    ) in screen
+    assert (f"{captionbar.HISTORY_COLOUR}the previous line") in screen
 
-    assert (
-        f"{captionbar.CAPTION_COLOUR}the current line"
-    ) in screen
+    assert (f"{captionbar.CAPTION_COLOUR}the current line") in screen
 
 
 def test_the_clock_reads_as_minutes_and_seconds():
@@ -352,6 +344,5 @@ def test_the_clock_is_drawn_on_the_bottom_row_of_the_block():
     bottom_row = 30 - captionbar.PROGRESS_ROWS + 1
 
     assert (
-        f"\x1b[{bottom_row};1H"
-        f"{captionbar.PROGRESS_COLOUR}12:34 / 1:02:05"
+        f"\x1b[{bottom_row};1H{captionbar.PROGRESS_COLOUR}12:34 / 1:02:05"
     ) in screen

@@ -23,7 +23,6 @@ def read_srt(text: str) -> list[tuple[str, str, str]]:
     cues = []
 
     for block in text.strip().split("\n\n"):
-
         lines = block.splitlines()
 
         assert lines[0].isdigit()
@@ -67,10 +66,7 @@ def test_cues_survive_a_read_back(tmp_path: Path):
     # dialogue that starts at the same moment.
     assert parsed[0][2].startswith(">>")
 
-    assert all(
-        len(line) <= 42
-        for line in text.splitlines()
-    )
+    assert all(len(line) <= 42 for line in text.splitlines())
 
 
 def test_writing_leaves_no_partial_file(tmp_path: Path):
@@ -99,18 +95,12 @@ def test_long_cues_are_split_into_two_line_pieces():
     fitted = split_cues(cues)
 
     assert len(fitted) > 1
-    assert all(
-        len(textwrap.fill(text, 42).splitlines()) <= 2
-        for _, _, text in fitted
-    )
-    assert " ".join(text for _, _, text in fitted) == " ".join(
-        long_text.split()
-    )
+    assert all(len(textwrap.fill(text, 42).splitlines()) <= 2 for _, _, text in fitted)
+    assert " ".join(text for _, _, text in fitted) == " ".join(long_text.split())
     assert fitted[0][0] == 10.0
     assert fitted[-1][1] == 21.0
     assert all(
-        first[1] == pytest.approx(second[0])
-        for first, second in pairwise(fitted)
+        first[1] == pytest.approx(second[0]) for first, second in pairwise(fitted)
     )
 
 
@@ -161,10 +151,7 @@ def test_every_piece_of_a_split_cue_is_readable():
     fitted = split_cues(cues, min_duration=0.8)
 
     assert len(fitted) > 1
-    assert all(
-        end - start >= 0.8
-        for start, end, _ in fitted
-    )
+    assert all(end - start >= 0.8 for start, end, _ in fitted)
 
 
 def test_no_split_piece_is_left_as_a_lone_word():
@@ -176,12 +163,6 @@ def test_no_split_piece_is_left_as_a_lone_word():
     fitted = split_cues([(0.0, 5.0, cue)])
 
     assert len(fitted) > 1
-    assert all(
-        len(text) >= 24
-        for _, _, text in fitted
-    )
-    assert all(
-        len(textwrap.wrap(text, 42)) <= 2
-        for _, _, text in fitted
-    )
+    assert all(len(text) >= 24 for _, _, text in fitted)
+    assert all(len(textwrap.wrap(text, 42)) <= 2 for _, _, text in fitted)
     assert " ".join(text for _, _, text in fitted) == cue

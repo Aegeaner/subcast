@@ -5,16 +5,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-SAVE_DIR = Path(
-    "~/Videos"
-).expanduser()
+SAVE_DIR = Path("~/Videos").expanduser()
 
 # Audio and subtitles kept for replay: a --subs run has to download the
 # episode anyway, and transcribing it twice would be wasteful.
-CACHE_DIR = Path(
-    os.environ.get("XDG_CACHE_HOME")
-    or "~/.cache"
-).expanduser() / "subcast"
+CACHE_DIR = (
+    Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache").expanduser() / "subcast"
+)
 
 # How long a run keeps what it cached. The audio, the transcript heard from
 # it and the files written beside it are the tool's own copy of an item, so
@@ -23,10 +20,9 @@ CACHE_DIR = Path(
 RETENTION_DAYS = 7
 
 # What the user chose rather than what the tool remembers: the feeds list.
-CONFIG_DIR = Path(
-    os.environ.get("XDG_CONFIG_HOME")
-    or "~/.config"
-).expanduser() / "subcast"
+CONFIG_DIR = (
+    Path(os.environ.get("XDG_CONFIG_HOME") or "~/.config").expanduser() / "subcast"
+)
 
 # Whisper model used by --subs when none is given.
 DEFAULT_WHISPER_MODEL = "small.en"
@@ -59,7 +55,6 @@ def list_limit() -> int:
     """
 
     try:
-
         return max(
             int(
                 os.environ.get(

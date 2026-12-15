@@ -12,11 +12,7 @@ def unescape(value: str) -> str:
     index = 0
 
     while index < len(value):
-
-        if (
-            value[index] == "\\"
-            and index + 1 < len(value)
-        ):
+        if value[index] == "\\" and index + 1 < len(value):
             out.append(value[index + 1])
             index += 2
 
@@ -33,7 +29,6 @@ def read_chapters(text: str) -> list[tuple[int, int, str]]:
     chapters = []
 
     for block in text.split("[CHAPTER]")[1:]:
-
         fields = {}
 
         for line in block.strip().splitlines():
@@ -90,6 +85,4 @@ def test_episode_title_is_carried_with_the_chapters(tmp_path: Path):
         tmp_path / "episode.chapters.txt",
     )
 
-    assert "title=Example Show - 18 September 2026" in path.read_text(
-        encoding="utf-8"
-    )
+    assert "title=Example Show - 18 September 2026" in path.read_text(encoding="utf-8")

@@ -66,7 +66,6 @@ def test_the_items_are_kept_in_the_order_they_were_asked_for():
         order.append(key)
 
     for key in ("one", "two", "three"):
-
         asked(queue, key, lambda key=key: work(key))
 
     assert settled(queue) == []
@@ -175,10 +174,7 @@ def test_an_item_whose_work_failed_can_be_asked_for_again(capsys):
     assert settled(queue) == []
     assert runs == [1, 1]
 
-    assert (
-        caching.ASKED.format(title="An episode")
-        in capsys.readouterr().out
-    )
+    assert caching.ASKED.format(title="An episode") in capsys.readouterr().out
 
 
 def test_a_failure_does_not_hold_up_the_item_behind_it():

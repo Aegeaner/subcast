@@ -201,20 +201,17 @@ def edge_at(
     """
 
     if not samples:
-
         return None
 
     oldest_wall, oldest = samples[0]
     newest_wall, newest = samples[-1]
 
     if newest - oldest > (newest_wall - oldest_wall) * STEADY_RATIO:
-
         return newest - (newest_wall - when)
 
     chosen = samples[0]
 
     for sample in samples:
-
         if sample[0] <= when:
             chosen = sample
         else:
@@ -250,17 +247,11 @@ def manifest_url(
         check=False,
     )
 
-    lines = [
-        line.strip()
-        for line in completed.stdout.splitlines()
-        if line.strip()
-    ]
+    lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
 
     if completed.returncode != 0 or not lines:
-
         raise RuntimeError(
-            "the broadcast could not be resolved "
-            f"({last_line(completed.stderr)})"
+            f"the broadcast could not be resolved ({last_line(completed.stderr)})"
         )
 
     return lines[0]
@@ -340,17 +331,9 @@ def last_line(
     The last thing a program said, for an error message.
     """
 
-    lines = [
-        line.strip()
-        for line in text.splitlines()
-        if line.strip()
-    ]
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
 
-    return (
-        lines[-1]
-        if lines
-        else "no message"
-    )
+    return lines[-1] if lines else "no message"
 
 
 def drop_loops(
@@ -368,22 +351,17 @@ def drop_loops(
     broadcast - and the first of a run is kept, the rest of it is not.
     """
 
-    already = {
-        " ".join(text.split()).casefold()
-        for _start, _end, text in said
-    }
+    already = {" ".join(text.split()).casefold() for _start, _end, text in said}
 
     kept: list[tuple[float, float, str]] = []
     counted: dict[str, int] = {}
 
     for start, end, text in cues:
-
         key = " ".join(text.split()).casefold()
 
         counted[key] = counted.get(key, 0) + 1
 
         if counted[key] <= LOOP_LIMIT and key not in already:
-
             kept.append((start, end, text))
 
     return kept
@@ -399,10 +377,7 @@ def placed(
     `offset` is where the first sample of what was heard belongs.
     """
 
-    return [
-        (start + offset, end + offset, text)
-        for start, end, text in cues
-    ]
+    return [(start + offset, end + offset, text) for start, end, text in cues]
 
 
 def stop_process(
@@ -413,28 +388,21 @@ def stop_process(
     """
 
     if process.poll() is not None:
-
         return
 
     try:
-
         os.killpg(
             os.getpgid(process.pid),
             signal.SIGTERM,
         )
 
     except OSError:
-
         process.terminate()
 
     try:
-
-        process.wait(
-            timeout=STOP_SECONDS
-        )
+        process.wait(timeout=STOP_SECONDS)
 
     except subprocess.TimeoutExpired:
-
         process.kill()
 
 
@@ -488,11 +456,9 @@ class Capture:
         """
 
         if self._directory is not None:
-
             return
 
         try:
-
             self._directory = Path(
                 tempfile.mkdtemp(
                     prefix="subcast-live-",
@@ -500,7 +466,6 @@ class Capture:
             )
 
         except OSError as error:
-
             raise RuntimeError(
                 f"the live audio could not be captured ({error})"
             ) from error
@@ -523,22 +488,16 @@ class Capture:
         self._forget(after)
 
         if self._directory is None or self.finished():
-
             return []
 
         now = self._clock()
 
         if now - self._read_at >= PLAYLIST_SECONDS:
-
             self._read_at = now
 
             self._read(now)
 
-        return [
-            piece
-            for piece in self._pieces
-            if piece.sequence > after
-        ]
+        return [piece for piece in self._pieces if piece.sequence > after]
 
     def finished(self) -> bool:
         """
@@ -572,11 +531,9 @@ class Capture:
         self._ended = True
 
         if self._log is not None:
-
             self._log.close()
 
         if self._directory is not None:
-
             shutil.rmtree(
                 self._directory,
                 ignore_errors=True,
@@ -593,31 +550,25 @@ class Capture:
         """
 
         if not self._manifest:
-
             self._manifest = self._resolve()
 
             if not self._manifest:
-
                 return
 
         try:
-
             playlist = hls.read(self._manifest)
 
         except hls.Expired as error:
-
             self._renew(str(error))
 
             return
 
         except hls.Unavailable as error:
-
             self._miss(str(error))
 
             return
 
         if not playlist.segments and not playlist.ended:
-
             self._miss("it named no pieces")
 
             return
@@ -625,15 +576,12 @@ class Capture:
         self._misses = 0
 
         if playlist.ended:
-
             self._ended = True
 
         try:
-
             self._take_new(playlist, now)
 
         except hls.Expired as error:
-
             # One session ended, not one piece: the ones behind it are named
             # by the same URLs, and the playlist is resolved again before any
             # of them is asked for.
@@ -649,25 +597,21 @@ class Capture:
         """
 
         if playlist.init is not None and self._init is None:
-
             self._init = self._download(
                 playlist.init,
                 "the broadcast's init segment could not be fetched",
             )
 
         if self._opening:
-
             self._opening = False
 
-            self._taken = min(
-                segment.sequence
-                for segment in playlist.segments[-START_BEHIND:]
-            ) - 1
+            self._taken = (
+                min(segment.sequence for segment in playlist.segments[-START_BEHIND:])
+                - 1
+            )
 
         for segment in playlist.segments:
-
             if segment.sequence > self._taken:
-
                 self._take(segment)
 
     def _take(
@@ -685,7 +629,6 @@ class Capture:
         """
 
         if self._directory is None:
-
             return
 
         chunk = self._directory / f"chunk_{segment.sequence:05d}.wav"
@@ -703,7 +646,6 @@ class Capture:
         self._taken = max(self._taken, segment.sequence)
 
         if body is None:
-
             return
 
         # A fragment of a fragmented playlist is not decodable on its own;
@@ -711,7 +653,6 @@ class Capture:
         source.write_bytes((self._init or b"") + body)
 
         try:
-
             completed = subprocess.run(
                 decode_command(source, partial),
                 stdout=subprocess.DEVNULL,
@@ -721,25 +662,18 @@ class Capture:
             )
 
         except (OSError, subprocess.TimeoutExpired) as error:
-
-            self._note(
-                "a piece of the broadcast could not be decoded "
-                f"({error})"
-            )
+            self._note(f"a piece of the broadcast could not be decoded ({error})")
 
             partial.unlink(missing_ok=True)
 
             return
 
         finally:
-
             source.unlink(missing_ok=True)
 
         if completed.returncode != 0 or not partial.is_file():
-
             self._note(
-                "a piece of the broadcast could not be decoded "
-                f"({self._log_tail()})"
+                f"a piece of the broadcast could not be decoded ({self._log_tail()})"
             )
 
             partial.unlink(missing_ok=True)
@@ -772,17 +706,13 @@ class Capture:
         """
 
         for _attempt in range(SEGMENT_TRIES):
-
             try:
-
                 return hls.fetch(uri)
 
             except hls.Expired:
-
                 raise
 
             except hls.Unavailable:
-
                 continue
 
         self._note(missing)
@@ -798,13 +728,10 @@ class Capture:
         last = "no message"
 
         for _attempt in range(MANIFEST_TRIES):
-
             try:
-
                 return manifest_url(self._url)
 
             except RuntimeError as error:
-
                 last = str(error)
 
         self._failure = f"the live playlist could not be found ({last})"
@@ -824,7 +751,6 @@ class Capture:
         self._renewals += 1
 
         if self._renewals > RENEW_LIMIT:
-
             self._failure = f"the live playlist could not be renewed ({reason})"
 
             return
@@ -846,7 +772,6 @@ class Capture:
         self._misses += 1
 
         if self._misses >= UNREAD_LIMIT:
-
             self._failure = f"the live playlist stopped being readable ({reason})"
 
     def _forget(
@@ -859,7 +784,6 @@ class Capture:
         """
 
         while self._pieces and self._pieces[0].sequence <= after:
-
             self._pieces.popleft()
 
     def _note(
@@ -870,7 +794,6 @@ class Capture:
         text = f"    Live captions: {line}."
 
         if text in self._said:
-
             return
 
         self._said.add(text)
@@ -883,11 +806,9 @@ class Capture:
         """
 
         if self._log is None or self._directory is None:
-
             return "no message"
 
         try:
-
             self._log.flush()
 
             return last_line(
@@ -898,7 +819,6 @@ class Capture:
             )
 
         except OSError:
-
             return "no message"
 
 
@@ -937,9 +857,7 @@ class LiveCaptions(GrowingCaptions):
 
         # Where mpv has read up to, and when it said so: a piece that closes
         # is placed from this, so a few of them are kept back.
-        self._samples: deque[tuple[float, float]] = deque(
-            maxlen=SAMPLES_KEPT
-        )
+        self._samples: deque[tuple[float, float]] = deque(maxlen=SAMPLES_KEPT)
 
         # The time the captions have been written up to, on the same clock.
         # The first pass has nothing behind it, and the player's timeline
@@ -966,15 +884,12 @@ class LiveCaptions(GrowingCaptions):
         """
 
         if self._thread is not None:
-
             return
 
         try:
-
             self._capture.start()
 
         except RuntimeError as error:
-
             self._fail(str(error))
 
             return
@@ -1000,10 +915,7 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
-            self._samples.append(
-                (wall, edge)
-            )
+            self._samples.append((wall, edge))
 
     def cues(self) -> list[tuple[float, float, str]]:
         """
@@ -1011,7 +923,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
             return list(self._cues)
 
     def revision(self) -> int:
@@ -1020,7 +931,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
             return self._revision
 
     def failure_message(self) -> str | None:
@@ -1029,17 +939,12 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
             failure = self._failure
 
         if failure is None:
-
             return None
 
-        return (
-            f"    Live captions failed: {failure}; "
-            f"playing without them."
-        )
+        return f"    Live captions failed: {failure}; playing without them."
 
     def take_notes(self) -> list[str]:
         """
@@ -1051,7 +956,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
             notes = self._notes
             self._notes = []
 
@@ -1063,7 +967,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         with self._lock:
-
             heard, skipped, silent = (
                 self._heard,
                 self._skipped,
@@ -1071,17 +974,14 @@ class LiveCaptions(GrowingCaptions):
             )
 
         if not heard and not skipped:
-
             return None
 
         parts = [f"{heard} chunk(s) heard"]
 
         if silent:
-
             parts.append(f"{silent} with no speech")
 
         if skipped:
-
             parts.append(f"{skipped} skipped")
 
         return "    Live captions: " + ", ".join(parts) + "."
@@ -1096,10 +996,7 @@ class LiveCaptions(GrowingCaptions):
         self._capture.stop()
 
         if self._thread is not None:
-
-            self._thread.join(
-                timeout=STOP_SECONDS
-            )
+            self._thread.join(timeout=STOP_SECONDS)
 
     def transcribe(
         self,
@@ -1122,14 +1019,12 @@ class LiveCaptions(GrowingCaptions):
         piece = placed_piece.piece
 
         with self._lock:
-
             said_until = self._said_until
 
         audio = piece.path
         start = placed_piece.at
 
         if self._previous is not None and self._previous.exists():
-
             tail = self._tail_from(said_until)
             stitched = piece.path.with_name("stitch.wav")
 
@@ -1139,12 +1034,10 @@ class LiveCaptions(GrowingCaptions):
                 stitched,
                 tail,
             ):
-
                 audio = stitched
                 start = self._previous_at + tail
 
         try:
-
             cues = transcribe_cues(
                 self._model,
                 audio,
@@ -1153,26 +1046,16 @@ class LiveCaptions(GrowingCaptions):
             )
 
         except Exception as error:  # noqa: BLE001 - reported, not raised
-
-            self._fail(
-                f"a chunk could not be transcribed ({error})"
-            )
+            self._fail(f"a chunk could not be transcribed ({error})")
 
             return
 
         finally:
-
             if audio != piece.path:
-
-                audio.unlink(
-                    missing_ok=True
-                )
+                audio.unlink(missing_ok=True)
 
             if self._previous is not None:
-
-                self._previous.unlink(
-                    missing_ok=True
-                )
+                self._previous.unlink(missing_ok=True)
 
             self._previous = piece.path
             self._previous_at = placed_piece.at
@@ -1189,11 +1072,9 @@ class LiveCaptions(GrowingCaptions):
         )
 
         with self._lock:
-
             self._heard += 1
 
             if not cues:
-
                 self._silent += 1
 
         # Nothing heard before what has already been said - the join is
@@ -1204,36 +1085,27 @@ class LiveCaptions(GrowingCaptions):
             cue
             for cue in heard
             if cue[0] >= said_until
-            and cue[1]
-            <= placed_piece.at + piece.duration - OVERLAP_SECONDS
+            and cue[1] <= placed_piece.at + piece.duration - OVERLAP_SECONDS
         ]
 
         if not said:
-
             return
 
         # The file first: the revision is what tells a running player the
         # new cues are there to be read.
         try:
-
             write_srt(
                 self._cues + said,
                 self.srt_path,
             )
 
         except OSError as error:
-
-            self._fail(
-                f"the subtitles could not be written ({error})"
-            )
+            self._fail(f"the subtitles could not be written ({error})")
 
             return
 
         with self._lock:
-
-            self._cues.extend(
-                said
-            )
+            self._cues.extend(said)
 
             self._said_until = max(
                 self._said_until,
@@ -1256,7 +1128,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         if self._previous_duration <= 0.0:
-
             return None
 
         tail = max(
@@ -1268,7 +1139,6 @@ class LiveCaptions(GrowingCaptions):
         )
 
         if tail >= self._previous_duration:
-
             return None
 
         return tail
@@ -1283,11 +1153,7 @@ class LiveCaptions(GrowingCaptions):
         after it.
         """
 
-        return [
-            cue
-            for cue in self._cues
-            if cue[0] >= said_until - LOOP_SECONDS
-        ]
+        return [cue for cue in self._cues if cue[0] >= said_until - LOOP_SECONDS]
 
     def _stitch(
         self,
@@ -1304,7 +1170,6 @@ class LiveCaptions(GrowingCaptions):
         """
 
         try:
-
             completed = subprocess.run(
                 stitch_command(previous, chunk, dest, start),
                 capture_output=True,
@@ -1312,13 +1177,9 @@ class LiveCaptions(GrowingCaptions):
             )
 
         except OSError:
-
             return False
 
-        return (
-            completed.returncode == 0
-            and dest.is_file()
-        )
+        return completed.returncode == 0 and dest.is_file()
 
     def _work(self) -> None:
         """
@@ -1330,14 +1191,10 @@ class LiveCaptions(GrowingCaptions):
         """
 
         try:
-
             self._hear_as_it_airs()
 
         except Exception as error:  # noqa: BLE001 - reported, not raised
-
-            self._fail(
-                f"the captions stopped ({error})"
-            )
+            self._fail(f"the captions stopped ({error})")
 
     def _hear_as_it_airs(self) -> None:
         """
@@ -1352,42 +1209,31 @@ class LiveCaptions(GrowingCaptions):
         cursor = -1
 
         while not self._stopping.is_set():
-
             closed = self._capture.chunks(after=cursor)
 
             if closed:
-
                 # The number of the newest piece seen, whatever became of
                 # the queue: a piece taken once is never taken again.
                 cursor = max(piece.sequence for piece in closed)
 
                 self._place(closed)
 
-            self._note(
-                self._capture.take_notes()
-            )
+            self._note(self._capture.take_notes())
 
             self._drop_what_cannot_be_heard()
 
             while self._queued and not self._stopping.is_set():
-
-                self.transcribe(
-                    self._queued.popleft()
-                )
+                self.transcribe(self._queued.popleft())
 
             if self._capture.finished():
-
                 reason = self._capture.reason()
 
                 if reason is not None:
-
                     self._fail(reason)
 
                 break
 
-            self._stopping.wait(
-                POLL_SECONDS
-            )
+            self._stopping.wait(POLL_SECONDS)
 
     def _place(
         self,
@@ -1408,7 +1254,6 @@ class LiveCaptions(GrowingCaptions):
         behind = 0.0
 
         for piece in reversed(closed):
-
             at = edge_at(
                 list(self._samples),
                 now - behind - piece.duration,
@@ -1417,18 +1262,13 @@ class LiveCaptions(GrowingCaptions):
             behind += piece.duration
 
             if at is None:
-
                 # Nothing has said where the broadcast is yet, and a
                 # caption on the wrong second is worse than none.
-                piece.path.unlink(
-                    missing_ok=True
-                )
+                piece.path.unlink(missing_ok=True)
 
                 continue
 
-            self._queued.appendleft(
-                Placed(piece, at)
-            )
+            self._queued.appendleft(Placed(piece, at))
 
     def _drop_what_cannot_be_heard(self) -> None:
         """
@@ -1443,36 +1283,27 @@ class LiveCaptions(GrowingCaptions):
         dropped = 0
 
         while len(self._queued) > MAX_QUEUED_CHUNKS:
-
-            self._queued.popleft().piece.path.unlink(
-                missing_ok=True
-            )
+            self._queued.popleft().piece.path.unlink(missing_ok=True)
 
             dropped += 1
 
         if not dropped:
-
             return
 
         if self._previous is not None:
-
             # What was dropped sat between them, and the tail of one piece
             # joined to a piece from another part of the broadcast is a
             # sentence nobody said.
-            self._previous.unlink(
-                missing_ok=True
-            )
+            self._previous.unlink(missing_ok=True)
 
             self._previous = None
             self._previous_at = 0.0
             self._previous_duration = 0.0
 
         with self._lock:
-
             self._skipped += dropped
 
             if self._skipped == dropped:
-
                 self._notes.append(
                     "    Live captions cannot keep up with this "
                     "broadcast; skipping ahead to the live edge."
@@ -1484,11 +1315,9 @@ class LiveCaptions(GrowingCaptions):
     ) -> None:
 
         if not lines:
-
             return
 
         with self._lock:
-
             self._notes.extend(lines)
 
     def _fail(
@@ -1497,7 +1326,5 @@ class LiveCaptions(GrowingCaptions):
     ) -> None:
 
         with self._lock:
-
             if self._failure is None:
-
                 self._failure = message

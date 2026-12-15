@@ -36,23 +36,17 @@ OTHER_FEED = "https://example.test/another.rss"
 
 def show_page() -> str:
 
-    return (
-        FIXTURES / "apple_show_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "apple_show_page.html").read_text(encoding="utf-8")
 
 
 def episode_page() -> str:
 
-    return (
-        FIXTURES / "apple_episode_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "apple_episode_page.html").read_text(encoding="utf-8")
 
 
 def feed_text() -> str:
 
-    return (
-        FIXTURES / "podcast_feed.rss"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "podcast_feed.rss").read_text(encoding="utf-8")
 
 
 def fake_fetch(
@@ -64,10 +58,7 @@ def fake_fetch(
     ) -> str:
 
         if url not in pages:
-
-            raise AssertionError(
-                f"fetched {url}"
-            )
+            raise AssertionError(f"fetched {url}")
 
         return pages[url]
 
@@ -101,10 +92,7 @@ def test_a_show_page_is_read_as_the_feed_it_names(monkeypatch):
 
     items = SOURCE.episodes(SHOW)
 
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Episode One",
         "Episode Two",
         "Episode Three",
@@ -134,7 +122,6 @@ def test_a_listing_reads_the_page_and_then_the_feed_it_named(monkeypatch):
         asked.append(url)
 
         if url == SHOW:
-
             return show_page()
 
         return feed_text()
@@ -172,10 +159,7 @@ def test_the_episode_a_link_names_is_the_one_item_it_is(monkeypatch):
 
     items = SOURCE.episodes(EPISODE)
 
-    assert [
-        (item.key, item.title)
-        for item in items
-    ] == [
+    assert [(item.key, item.title) for item in items] == [
         ("clip-2", "Episode Two"),
     ]
 
@@ -197,9 +181,7 @@ def test_an_episode_the_feed_does_not_carry_is_refused(monkeypatch):
 
 def test_a_page_that_names_no_feed_says_so():
     with pytest.raises(RuntimeError) as error:
-        page_feed(
-            show_page().replace(FEED, "")
-        )
+        page_feed(show_page().replace(FEED, ""))
 
     assert "names no feed" in str(error.value)
 
@@ -269,5 +251,4 @@ def test_a_page_of_a_show_is_recognised(
 
 def test_the_pipeline_finds_this_source_for_its_pages():
     for url in (SHOW, EPISODE, CHANNEL):
-
         assert sources.detect(url) is SOURCE

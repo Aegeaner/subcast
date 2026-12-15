@@ -95,6 +95,7 @@ SITE_SUFFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+
 def http_get(
     session: requests.Session,
     url: str,
@@ -115,6 +116,7 @@ def http_get(
     response.raise_for_status()
 
     return response
+
 
 def extract_episode_title(
     episode_html: str,
@@ -203,6 +205,7 @@ def extract_episode_title(
 
     return fallback
 
+
 def show_url(
     url: str,
 ) -> str:
@@ -220,6 +223,7 @@ def show_url(
 
     return trimmed[: match.end("show_path")] + "/"
 
+
 def programme_name(
     url: str,
 ) -> str:
@@ -229,15 +233,20 @@ def programme_name(
     replaces it with what the episode calls itself.
     """
 
-    slug = show_url(url).rstrip("/").rsplit(
-        "/",
-        1,
-    )[-1]
+    slug = (
+        show_url(url)
+        .rstrip("/")
+        .rsplit(
+            "/",
+            1,
+        )[-1]
+    )
 
     return slug.replace(
         "-",
         " ",
     ).title()
+
 
 def scheduled_start(
     html: str,
@@ -262,10 +271,8 @@ def scheduled_start(
     if hour > 23 or minute > 59:
         return None
 
-    return float(
-        hour * 3600
-        + minute * 60
-    )
+    return float(hour * 3600 + minute * 60)
+
 
 def card_title(
     text: str,
@@ -276,9 +283,7 @@ def card_title(
     no title at all.
     """
 
-    head = text.split(
-        "•"
-    )[0].strip()
+    head = text.split("•")[0].strip()
 
     if CARD_CALL_RE.match(head):
         return ""
@@ -287,6 +292,7 @@ def card_title(
         "",
         head,
     ).strip()
+
 
 def card_duration(
     text: str,
@@ -310,6 +316,7 @@ def card_duration(
         total += int(minutes.group(1)) * 60
 
     return float(total)
+
 
 def fetched_title(
     session: requests.Session,
@@ -335,6 +342,7 @@ def fetched_title(
         programme_name(episode_url),
     )
 
+
 def find_episode_clips(
     episode_html: str,
 ) -> list[tuple[str, float]]:
@@ -354,9 +362,7 @@ def find_episode_clips(
     empty list when the episode page carries no clip list.
     """
 
-    marker = episode_html.find(
-        'var title = "Episode Clips"'
-    )
+    marker = episode_html.find('var title = "Episode Clips"')
 
     if marker < 0:
         return []
@@ -378,9 +384,7 @@ def find_episode_clips(
         return []
 
     try:
-        raw = json.loads(
-            episode_html[start:end + 1]
-        )
+        raw = json.loads(episode_html[start : end + 1])
 
     except ValueError:
         return []
@@ -388,13 +392,10 @@ def find_episode_clips(
     clips: list[tuple[str, float]] = []
 
     for clip in raw:
-
         if not isinstance(clip, dict):
             continue
 
-        title = str(
-            clip.get("title") or ""
-        ).strip()
+        title = str(clip.get("title") or "").strip()
 
         duration = clip.get("duration")
 
@@ -417,27 +418,18 @@ def find_episode_clips(
 
     # RTÉ publishes some clip lists newest-first; the clock times in the
     # titles tell which way round this one is.
-    clock_times = [
-        clip_clock_seconds(title)
-        for title, _ in clips
-    ]
+    clock_times = [clip_clock_seconds(title) for title, _ in clips]
 
-    known = [
-        seconds
-        for seconds in clock_times
-        if seconds is not None
-    ]
+    known = [seconds for seconds in clock_times if seconds is not None]
 
-    if (
-        len(known) > 1
-        and known == sorted(
-            known,
-            reverse=True,
-        )
+    if len(known) > 1 and known == sorted(
+        known,
+        reverse=True,
     ):
         clips.reverse()
 
     return clips
+
 
 def find_dustin_iframe(
     episode_html: str,
@@ -472,9 +464,8 @@ def find_dustin_iframe(
         if "/media-embed/" in src:
             return src
 
-    raise RuntimeError(
-        "RTÉ Dustin media iframe was not found."
-    )
+    raise RuntimeError("RTÉ Dustin media iframe was not found.")
+
 
 def resolve_audio(
     iframe_url: str,
@@ -506,10 +497,7 @@ def resolve_audio(
             "media-session",
         )
 
-        if not any(
-            x in low
-            for x in markers
-        ):
+        if not any(x in low for x in markers):
             return
 
         found_urls.append(url)
@@ -525,20 +513,15 @@ def resolve_audio(
 
         low = url.lower()
 
-        return (
-            ".mp3" in low
-            or "/audio/direct/" in low
-        )
+        return ".mp3" in low or "/audio/direct/" in low
 
     with sync_playwright() as p:
-
         print(
             "    Launching Chromium...",
             flush=True,
         )
 
         try:
-
             browser = p.chromium.launch(
                 headless=True,
                 args=[
@@ -551,7 +534,6 @@ def resolve_audio(
             )
 
         except Exception as exc:
-
             # The most common cause by far is that the browsers were never
             # installed for this interpreter, or were installed by a
             # different Playwright version (the cache is per revision).
@@ -595,8 +577,7 @@ def resolve_audio(
         page.on(
             "requestfailed",
             lambda request: print(
-                f"    [requestfailed] "
-                f"{request.url} -> {request.failure}",
+                f"    [requestfailed] {request.url} -> {request.failure}",
                 flush=True,
             ),
         )
@@ -604,8 +585,7 @@ def resolve_audio(
         page.on(
             "console",
             lambda msg: print(
-                f"    [console {msg.type}] "
-                f"{msg.text}",
+                f"    [console {msg.type}] {msg.text}",
                 flush=True,
             ),
         )
@@ -644,9 +624,7 @@ def resolve_audio(
         # Wait briefly for Angular/player UI to render.
         # ------------------------------------------------------------
 
-        page.wait_for_timeout(
-            3_000
-        )
+        page.wait_for_timeout(3_000)
 
         # ------------------------------------------------------------
         # Dump buttons so we know what Dustin rendered.
@@ -658,11 +636,7 @@ def resolve_audio(
         )
 
         try:
-
-            controls = page.locator(
-                "button, [role='button'], "
-                "[aria-label], [title]"
-            )
+            controls = page.locator("button, [role='button'], [aria-label], [title]")
 
             count = controls.count()
 
@@ -671,31 +645,18 @@ def resolve_audio(
                 flush=True,
             )
 
-            for i in range(
-                min(count, 30)
-            ):
-
+            for i in range(min(count, 30)):
                 try:
-
                     el = controls.nth(i)
 
-                    text = el.inner_text(
-                        timeout=500
-                    ).strip()
+                    text = el.inner_text(timeout=500).strip()
 
-                    aria = el.get_attribute(
-                        "aria-label"
-                    )
+                    aria = el.get_attribute("aria-label")
 
-                    title = el.get_attribute(
-                        "title"
-                    )
+                    title = el.get_attribute("title")
 
                     print(
-                        f"      #{i}: "
-                        f"text={text!r} "
-                        f"aria={aria!r} "
-                        f"title={title!r}",
+                        f"      #{i}: text={text!r} aria={aria!r} title={title!r}",
                         flush=True,
                     )
 
@@ -704,7 +665,6 @@ def resolve_audio(
                     pass
 
         except PlaywrightError as exc:
-
             print(
                 f"    Control inspection failed: {exc}",
                 flush=True,
@@ -724,7 +684,6 @@ def resolve_audio(
             "[role='button'][aria-label*='Play' i]",
             "[aria-label='Play']",
             "[title*='Play' i]",
-
             "button.play",
             ".play-button",
             ".playButton",
@@ -732,7 +691,6 @@ def resolve_audio(
             ".player__play",
             ".controls-play",
             ".control-play",
-
             "button:has(.play)",
             "button:has(.fa-play)",
             "button:has(.icon-play)",
@@ -742,12 +700,8 @@ def resolve_audio(
         clicked = False
 
         for selector in play_selectors:
-
             try:
-
-                locator = page.locator(
-                    selector
-                )
+                locator = page.locator(selector)
 
                 n = locator.count()
 
@@ -755,17 +709,14 @@ def resolve_audio(
                     continue
 
                 for i in range(n):
-
                     try:
-
                         element = locator.nth(i)
 
                         if not element.is_visible():
                             continue
 
                         print(
-                            f"    Clicking: "
-                            f"{selector} [{i}]",
+                            f"    Clicking: {selector} [{i}]",
                             flush=True,
                         )
 
@@ -793,27 +744,19 @@ def resolve_audio(
         # ------------------------------------------------------------
 
         if not clicked:
-
             print(
-                "    No Play button matched; "
-                "trying keyboard activation...",
+                "    No Play button matched; trying keyboard activation...",
                 flush=True,
             )
 
             try:
+                page.keyboard.press("Tab")
 
-                page.keyboard.press(
-                    "Tab"
-                )
-
-                page.keyboard.press(
-                    "Space"
-                )
+                page.keyboard.press("Space")
 
                 clicked = True
 
             except PlaywrightError as exc:
-
                 print(
                     f"    Keyboard activation failed: {exc}",
                     flush=True,
@@ -824,14 +767,12 @@ def resolve_audio(
         # ------------------------------------------------------------
 
         if not clicked:
-
             print(
                 "    Trying center click...",
                 flush=True,
             )
 
             try:
-
                 page.mouse.click(
                     150,
                     80,
@@ -840,21 +781,18 @@ def resolve_audio(
                 clicked = True
 
             except PlaywrightError as exc:
-
                 print(
                     f"    Center click failed: {exc}",
                     flush=True,
                 )
 
         if clicked:
-
             print(
                 "    Playback activation attempted.",
                 flush=True,
             )
 
         else:
-
             print(
                 "    Could not activate playback.",
                 flush=True,
@@ -870,12 +808,9 @@ def resolve_audio(
         )
 
         for second in range(45):
-
             # Direct MP3 -> immediately return.
             for url in found_urls:
-
                 if is_final_audio(url):
-
                     print(
                         "    Direct audio URL found.",
                         flush=True,
@@ -885,21 +820,13 @@ def resolve_audio(
 
                     return url
 
-            if (
-                second == 0
-                or second % 5 == 0
-            ):
-
+            if second == 0 or second % 5 == 0:
                 print(
-                    f"    Waiting... {second}s "
-                    f"(interesting URLs: "
-                    f"{len(found_urls)})",
+                    f"    Waiting... {second}s (interesting URLs: {len(found_urls)})",
                     flush=True,
                 )
 
-            page.wait_for_timeout(
-                1_000
-            )
+            page.wait_for_timeout(1_000)
 
         # ------------------------------------------------------------
         # Performance API
@@ -911,7 +838,6 @@ def resolve_audio(
         )
 
         try:
-
             resources = page.evaluate(
                 """
                 () => performance
@@ -921,19 +847,16 @@ def resolve_audio(
             )
 
             for url in resources:
-
                 if isinstance(
                     url,
                     str,
                 ):
-
                     remember(
                         url,
                         "performance",
                     )
 
         except PlaywrightError as exc:
-
             print(
                 f"    Performance inspection failed: {exc}",
                 flush=True,
@@ -944,10 +867,7 @@ def resolve_audio(
         # ------------------------------------------------------------
 
         try:
-
-            dom_urls = page.locator(
-                "audio, source"
-            ).evaluate_all(
+            dom_urls = page.locator("audio, source").evaluate_all(
                 """
                 els => els
                     .map(e => e.currentSrc || e.src)
@@ -956,12 +876,10 @@ def resolve_audio(
             )
 
             for url in dom_urls:
-
                 if isinstance(
                     url,
                     str,
                 ):
-
                     remember(
                         url,
                         "dom",
@@ -980,9 +898,7 @@ def resolve_audio(
         # ------------------------------------------------------------
 
         for url in found_urls:
-
             if is_final_audio(url):
-
                 browser.close()
 
                 return url
@@ -997,16 +913,13 @@ def resolve_audio(
         )
 
         if found_urls:
-
             for url in found_urls:
-
                 print(
                     f"      {url}",
                     file=sys.stderr,
                 )
 
         else:
-
             print(
                 "      (none)",
                 file=sys.stderr,
@@ -1015,9 +928,9 @@ def resolve_audio(
         browser.close()
 
     raise RuntimeError(
-        "The RTÉ player was loaded and activated, "
-        "but no direct audio URL was captured."
+        "The RTÉ player was loaded and activated, but no direct audio URL was captured."
     )
+
 
 def verify_audio(
     url: str,
@@ -1039,16 +952,10 @@ def verify_audio(
     )
 
     try:
-
-        content_type = (
-            response.headers
-            .get("Content-Type", "")
-            .lower()
-        )
+        content_type = response.headers.get("Content-Type", "").lower()
 
         print(
-            f"    HTTP {response.status_code}"
-            f" Content-Type={content_type}",
+            f"    HTTP {response.status_code} Content-Type={content_type}",
             flush=True,
         )
 
@@ -1056,16 +963,13 @@ def verify_audio(
             200,
             206,
         ):
-
-            raise RuntimeError(
-                f"Media URL returned HTTP "
-                f"{response.status_code}"
-            )
+            raise RuntimeError(f"Media URL returned HTTP {response.status_code}")
 
         return response.url
 
     finally:
         response.close()
+
 
 def media_headers(
     referer: str,
@@ -1079,6 +983,7 @@ def media_headers(
         "Referer": referer,
     }
 
+
 def episode_key(
     episode_url: str,
     title: str,
@@ -1087,17 +992,13 @@ def episode_key(
     Cache name for an episode: its UUID when the URL carries one.
     """
 
-    match = EPISODE_RE.search(
-        episode_url.rstrip("/")
-    )
+    match = EPISODE_RE.search(episode_url.rstrip("/"))
 
     if match:
         key = match.group("uuid").lower()
 
     else:
-        key = sanitize_filename(
-            title
-        ).replace(" ", "_")
+        key = sanitize_filename(title).replace(" ", "_")
 
     return key
 
@@ -1129,7 +1030,6 @@ def find_episodes(
         "a",
         href=True,
     ):
-
         absolute = (
             urljoin(
                 base_url,
@@ -1138,9 +1038,7 @@ def find_episodes(
             + "/"
         )
 
-        match = EPISODE_RE.search(
-            absolute.rstrip("/")
-        )
+        match = EPISODE_RE.search(absolute.rstrip("/"))
 
         if match is None:
             continue
@@ -1165,9 +1063,7 @@ def find_episodes(
             card_duration(text),
         )
 
-    listed = list(
-        episodes.values()
-    )
+    listed = list(episodes.values())
 
     return listed[:limit] if limit else listed
 
@@ -1228,7 +1124,6 @@ class Rte:
     ) -> list[Media]:
 
         if EPISODE_RE.search(url.rstrip("/")):
-
             return [
                 Media(
                     source=self.name,
@@ -1247,9 +1142,7 @@ class Rte:
             url,
         )
 
-        clock_start = scheduled_start(
-            listing.text
-        )
+        clock_start = scheduled_start(listing.text)
 
         items: list[Media] = []
 
@@ -1258,7 +1151,6 @@ class Rte:
             url,
             limit,
         ):
-
             items.append(
                 Media(
                     source=self.name,
@@ -1319,9 +1211,7 @@ class Rte:
             media.title or programme_name(media.url),
         )
 
-        clips = find_episode_clips(
-            episode.text
-        )
+        clips = find_episode_clips(episode.text)
 
         # Only a clip list with clock times in it needs the programme's
         # schedule, and only when the listing this item came from did not
@@ -1329,10 +1219,8 @@ class Rte:
         clock_start = media.clock_start
 
         if clock_start is None and any(
-            clip_clock_seconds(clip_title) is not None
-            for clip_title, _ in clips
+            clip_clock_seconds(clip_title) is not None for clip_title, _ in clips
         ):
-
             clock_start = scheduled_start(
                 http_get(
                     session,
@@ -1358,9 +1246,7 @@ class Rte:
             kind="audio",
             duration=episode_duration(episode.text),
             referer=media.url,
-            headers=tuple(
-                media_headers(media.url).items()
-            ),
+            headers=tuple(media_headers(media.url).items()),
             stream=False,
             captions=(),
             segments=tuple(
@@ -1368,9 +1254,7 @@ class Rte:
                     title=clip_title,
                     duration=clip_duration,
                 )
-                for clip_title, clip_duration in find_episode_clips(
-                    episode.text
-                )
+                for clip_title, clip_duration in find_episode_clips(episode.text)
             ),
         )
 

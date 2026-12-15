@@ -185,13 +185,10 @@ def detect(
         podcast.SOURCE,
         rte.SOURCE,
     ):
-
         if source.matches(url):
             return source
 
-    raise RuntimeError(
-        f"No source knows how to handle {url}"
-    )
+    raise RuntimeError(f"No source knows how to handle {url}")
 
 
 def by_name(
@@ -212,7 +209,6 @@ def by_name(
         podcast.SOURCE,
         rte.SOURCE,
     ):
-
         if source.name == name:
             return source
 

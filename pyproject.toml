@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "subcast"
 description = "Play or save episodes and videos with subtitles: published captions where a site has them, local Whisper transcription where it does not."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dynamic = ["version"]
@@ -27,7 +27,6 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -35,24 +34,25 @@ classifiers = [
     "Topic :: Multimedia :: Video :: Display",
 ]
 dependencies = [
-    "requests>=2.31",
-    "beautifulsoup4>=4.12",
-    "playwright>=1.40",
+    "requests>=2.34.2",
+    "beautifulsoup4>=4.15.0",
+    "playwright>=1.66.0",
+    "rich>=15.0.0",
 ]
 
 [project.optional-dependencies]
-subs = ["faster-whisper>=1.0"]
+subs = ["faster-whisper>=1.2.1"]
 # The YouTube source drives the yt-dlp binary; installing it here just saves
 # having to install it separately (it is never imported).
-youtube = ["yt-dlp>=2024.1.1"]
+youtube = ["yt-dlp>=2026.12.12"]
 dev = [
-    "build>=1.2",
-    "pytest>=8",
+    "build>=1.6.1",
+    "pytest>=9.2.0",
     # Pinned: ruff adds rules to its default set between releases, so an
     # unpinned linter turns a green branch red without a code change.
     # Bumping this is a deliberate, reviewable change.
-    "ruff==0.16.8",
-    "twine>=5",
+    "ruff==0.17.7",
+    "twine>=7.0.0",
 ]
 
 [project.scripts]
@@ -75,3 +75,10 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"

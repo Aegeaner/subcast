@@ -46,30 +46,21 @@ def sweep(
     dropped = 0
 
     for directory in config.CACHE_DIR.glob("*"):
-
         if not directory.is_dir():
-
             continue
 
         for _key, files, touched in _items(directory):
-
             if touched >= cutoff:
-
                 continue
 
             try:
-
                 for path in files:
-
-                    path.unlink(
-                        missing_ok=True
-                    )
+                    path.unlink(missing_ok=True)
 
             # A file that will not go - a cache on a read-only mount, a
             # directory somebody else owns - is left for the next run
             # rather than reported: nothing a run does depends on it.
             except OSError:
-
                 continue
 
             dropped += 1
@@ -99,27 +90,19 @@ def _items(
     touched: dict[str, float] = {}
 
     try:
-
-        entries = list(
-            os.scandir(directory)
-        )
+        entries = list(os.scandir(directory))
 
     except OSError:
-
         return []
 
     for entry in entries:
-
         if not entry.is_file():
-
             continue
 
         try:
-
             written = entry.stat().st_mtime
 
         except OSError:
-
             continue
 
         key = entry.name.partition(".")[0]
@@ -127,16 +110,11 @@ def _items(
         files.setdefault(
             key,
             [],
-        ).append(
-            Path(entry.path)
-        )
+        ).append(Path(entry.path))
 
         touched[key] = max(
             touched.get(key, 0.0),
             written,
         )
 
-    return [
-        (key, found, touched[key])
-        for key, found in files.items()
-    ]
+    return [(key, found, touched[key]) for key, found in files.items()]

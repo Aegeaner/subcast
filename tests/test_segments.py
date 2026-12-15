@@ -98,9 +98,7 @@ def test_a_programme_whose_clips_name_no_slot_is_packed_in_order():
     assert starts[0] == 0.0
     assert starts == sorted(starts)
     assert segments[-1][1] <= 3593.0
-    assert [title for _, _, title in segments] == [
-        title for title, _ in clips
-    ]
+    assert [title for _, _, title in segments] == [title for title, _ in clips]
 
 
 def test_a_clock_titled_list_without_a_schedule_is_not_pinned():
@@ -142,15 +140,9 @@ def test_segments_stay_ordered_and_inside_the_episode():
         clock_start=FROM_SEVEN,
     )
 
-    assert all(
-        0.0 <= start <= end
-        for start, end, _ in segments
-    )
+    assert all(0.0 <= start <= end for start, end, _ in segments)
 
-    assert all(
-        first[0] <= second[0]
-        for first, second in pairwise(segments)
-    )
+    assert all(first[0] <= second[0] for first, second in pairwise(segments))
 
     assert segments[-1][1] <= 4200.0
 
@@ -207,10 +199,7 @@ def test_snapping_never_reorders_segments():
     snapped = snap_segments(segments, cues)
 
     assert [start for start, _, _ in snapped] == [700.0, 750.0]
-    assert all(
-        0.0 < end - start
-        for start, end, _ in snapped
-    )
+    assert all(end - start > 0.0 for start, end, _ in snapped)
 
 
 def test_segments_are_untouched_without_a_transcript():
@@ -229,9 +218,7 @@ def test_a_quoted_word_is_the_word_that_gets_said():
     appalling that we are spending taxpayers' money").
     """
 
-    keywords = segment_keywords(
-        "'Appalling' - Clare protestors say Trump not welcome"
-    )
+    keywords = segment_keywords("'Appalling' - Clare protestors say Trump not welcome")
 
     assert "appalling" in keywords
     assert "'appalling'" not in keywords

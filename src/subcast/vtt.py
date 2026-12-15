@@ -55,7 +55,6 @@ def parse_vtt(
     index = 0
 
     while index < len(lines):
-
         line = lines[index].strip()
         index += 1
 
@@ -66,7 +65,6 @@ def parse_vtt(
             continue
 
         if line.split(maxsplit=1)[0] in _BLOCK_KEYWORDS:
-
             index = _skip_block(
                 lines,
                 index,
@@ -84,14 +82,12 @@ def parse_vtt(
         body: list[str] = []
 
         while index < len(lines) and lines[index].strip():
-
             body.append(lines[index])
             index += 1
 
         cue = _clean_text(body)
 
         if cue and end > start:
-
             cues.append(
                 (
                     start,
@@ -181,7 +177,6 @@ def _seconds(
     seconds = 0.0
 
     for part in stamp.replace(",", ".").split(":"):
-
         seconds = seconds * 60 + float(part)
 
     return seconds
@@ -197,9 +192,7 @@ def _clean_text(
         " ".join(body),
     )
 
-    return _collapse_repeats(
-        unescape(plain).split()
-    )
+    return _collapse_repeats(unescape(plain).split())
 
 
 def _collapse_repeats(
@@ -216,7 +209,6 @@ def _collapse_repeats(
     kept: list[str] = []
 
     for word in words:
-
         if kept and kept[-1].casefold() == word.casefold():
             continue
 
@@ -245,19 +237,16 @@ def _fold_rolling(
     shown: list[str] = []
 
     for start, end, text in cues:
-
         words = text.split()
 
         if words == shown:
             continue
 
-        if words[:len(shown)] == shown:
-
-            fresh = words[len(shown):]
+        if words[: len(shown)] == shown:
+            fresh = words[len(shown) :]
             shown = words
 
             if fresh:
-
                 kept.append(
                     (
                         start,
@@ -268,7 +257,7 @@ def _fold_rolling(
 
             continue
 
-        if shown[:len(words)] == words:
+        if shown[: len(words)] == words:
             continue
 
         shown = words

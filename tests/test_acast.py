@@ -48,23 +48,17 @@ OTHER_STREAM = (
 
 def show_page() -> str:
 
-    return (
-        FIXTURES / "acast_show_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "acast_show_page.html").read_text(encoding="utf-8")
 
 
 def publisher_page() -> str:
 
-    return (
-        FIXTURES / "acast_publisher_page.html"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "acast_publisher_page.html").read_text(encoding="utf-8")
 
 
 def feed_text() -> str:
 
-    return (
-        FIXTURES / "podcast_feed.rss"
-    ).read_text(encoding="utf-8")
+    return (FIXTURES / "podcast_feed.rss").read_text(encoding="utf-8")
 
 
 def fake_fetch(
@@ -76,10 +70,7 @@ def fake_fetch(
     ) -> str:
 
         if url not in pages:
-
-            raise AssertionError(
-                f"fetched {url}"
-            )
+            raise AssertionError(f"fetched {url}")
 
         return pages[url]
 
@@ -114,10 +105,7 @@ def test_a_publishers_page_is_read_as_the_feed_its_episodes_play_from(
 
     items = SOURCE.episodes(PAGE)
 
-    assert [
-        item.title
-        for item in items
-    ] == [
+    assert [item.title for item in items] == [
         "Episode One",
         "Episode Two",
         "Episode Three",
@@ -156,10 +144,7 @@ def test_an_acast_show_page_is_read_as_the_feed_it_links(monkeypatch):
         },
     )
 
-    assert [
-        item.title
-        for item in SOURCE.episodes(SHOW, limit=1)
-    ] == ["Episode One"]
+    assert [item.title for item in SOURCE.episodes(SHOW, limit=1)] == ["Episode One"]
 
 
 def test_a_page_that_carries_no_podcast_audio_says_so():
@@ -239,5 +224,4 @@ def test_the_pipeline_finds_this_source_for_its_pages():
     assert podcast.SOURCE.matches(SHOW) is True
 
     for url in (SHOW, PAGE):
-
         assert sources.detect(url) is SOURCE

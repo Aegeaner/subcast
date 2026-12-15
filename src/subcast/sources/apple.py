@@ -72,7 +72,6 @@ def page_feed(
     kind = str(intent.get("$kind") or "")
 
     if kind == CHANNEL_KIND:
-
         raise RuntimeError(
             "that Apple Podcasts link is a channel, which is a group of "
             "shows rather than one of them: play the show you want"
@@ -84,35 +83,21 @@ def page_feed(
     )
 
     if item is None:
-
-        raise RuntimeError(
-            "that Apple Podcasts page named no show to read"
-        )
+        raise RuntimeError("that Apple Podcasts page named no show to read")
 
     context = item.get("contextAction") or {}
 
     # An episode page's item offers the episode it is about; a show page's
     # offers the show, and the episode it would play first is an action
     # beside it rather than the subject of the page.
-    episode = (
-        context.get("episodeOffer")
-        if kind == "EpisodePageIntent"
-        else None
-    )
+    episode = context.get("episodeOffer") if kind == "EpisodePageIntent" else None
 
-    offer = (
-        (episode or {}).get("showOffer")
-        or context.get("podcastOffer")
-        or {}
-    )
+    offer = (episode or {}).get("showOffer") or context.get("podcastOffer") or {}
 
     feed = str(offer.get("feedUrl") or "").strip()
 
     if not feed:
-
-        raise RuntimeError(
-            "that Apple Podcasts page names no feed to read"
-        )
+        raise RuntimeError("that Apple Podcasts page names no feed to read")
 
     return (
         feed,
@@ -130,33 +115,20 @@ def _root(
     match = PAYLOAD_RE.search(page_html)
 
     if match is None:
-
-        raise RuntimeError(
-            "that Apple Podcasts page carried no show to read"
-        )
+        raise RuntimeError("that Apple Podcasts page carried no show to read")
 
     try:
-
         data = json.loads(match.group(1))
 
     except ValueError as error:
-
         raise RuntimeError(
-            "that Apple Podcasts page carried a show this cannot read: "
-            f"{error}"
+            f"that Apple Podcasts page carried a show this cannot read: {error}"
         ) from error
 
     pages = data.get("data")
 
-    if (
-        not isinstance(pages, list)
-        or not pages
-        or not isinstance(pages[0], dict)
-    ):
-
-        raise RuntimeError(
-            "that Apple Podcasts page carried no show to read"
-        )
+    if not isinstance(pages, list) or not pages or not isinstance(pages[0], dict):
+        raise RuntimeError("that Apple Podcasts page carried no show to read")
 
     return pages[0]
 
@@ -174,19 +146,14 @@ def _own_item(
     """
 
     if not page_id:
-
         return None
 
     for shelf in (root.get("data") or {}).get("shelves") or []:
-
         if not isinstance(shelf, dict):
-
             continue
 
         for item in shelf.get("items") or []:
-
             if not isinstance(item, dict):
-
                 continue
 
             if page_id in {
@@ -194,7 +161,6 @@ def _own_item(
                 str(item.get("adamId") or ""),
                 str(item.get("showId") or ""),
             }:
-
                 return item
 
     return None
@@ -222,11 +188,9 @@ class Apple(FeedSource):
         parts = urlsplit(url)
 
         if parts.scheme not in ("http", "https") or not parts.netloc:
-
             return False
 
         if parts.netloc.lower() not in HOSTS:
-
             return False
 
         return PAGE_RE.search(parts.path) is not None
@@ -265,25 +229,15 @@ class Apple(FeedSource):
 
         feed, guid = self.page(url)
 
-        _title, items = self.reading(
-            fetch_text(feed)
-        )
+        _title, items = self.reading(fetch_text(feed))
 
         if not guid:
-
             return items[:limit] if limit else items
 
-        named = [
-            item
-            for item in items
-            if item.key == guid
-        ]
+        named = [item for item in items if item.key == guid]
 
         if not named:
-
-            raise RuntimeError(
-                f"{url} names an episode the feed does not carry"
-            )
+            raise RuntimeError(f"{url} names an episode the feed does not carry")
 
         return named
 
