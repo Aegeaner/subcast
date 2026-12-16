@@ -16,7 +16,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from .. import meta
+from .. import meta, ytdlp
 from . import Captions, Media, Segment
 
 NAME = "youtube"
@@ -184,6 +184,7 @@ class Youtube:
                 "-o",
                 f"{dest_stem}.%(ext)s",
                 "--no-playlist",
+                *ytdlp.yt_dlp_arguments(),
                 url,
             ]
         )
@@ -297,6 +298,8 @@ def yt_dlp_json(
                 str(limit),
             ]
         )
+
+    command.extend(ytdlp.yt_dlp_arguments())
 
     command.append(url)
 
@@ -725,6 +728,7 @@ def audio_download(
             "-o",
             f"{dest_stem}.%(ext)s",
             "--no-playlist",
+            *ytdlp.yt_dlp_arguments(),
             url,
         ]
     )
@@ -773,6 +777,7 @@ def media_download(
             "-o",
             f"{dest_stem}.%(ext)s",
             "--no-playlist",
+            *ytdlp.yt_dlp_arguments(),
             url,
         ]
     )

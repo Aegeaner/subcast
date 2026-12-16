@@ -404,6 +404,22 @@ with the page URL, because YouTube hands out signed URLs that answer 403 now and
 then. Wait for the retry. Two failures in a row are reported as they stand, and
 trying again later is the fix.
 
+### YouTube asks you to sign in to confirm you are not a bot
+
+Subcast reads YouTube cookies from Brave by default. If YouTube still refuses
+the extraction, or Brave is not the browser you are signed in with, name
+another browser or a Netscape-format cookie file:
+
+```bash
+subcast <url> --cookies-from-browser firefox
+subcast <url> --cookies ~/youtube-cookies.txt
+```
+
+A browser can name a profile after a colon, as in `chrome:Profile 1`. Every
+yt-dlp run and the yt-dlp mpv starts use the same cookies, so listing,
+resolving, captions, downloads and playback agree. In the shell, or for every
+run, set `SUBSCAST_COOKIES_FROM_BROWSER` or `SUBSCAST_COOKIES` instead.
+
 ### YouTube rate-limits the captions
 
 `YouTube is rate-limiting this video's captions (HTTP 429)` means YouTube

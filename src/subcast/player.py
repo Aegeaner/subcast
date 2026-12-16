@@ -14,6 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
+from . import ytdlp
 from .background import say
 from .meta import Streams
 from .subtitles import GrowingCaptions, PendingSubtitles
@@ -1000,6 +1001,7 @@ def play_with_mpv(
                             if live
                             else "--ytdl-format=bestaudio/best"
                         ),
+                        *ytdlp.mpv_arguments(),
                     ]
                 )
 
@@ -1164,6 +1166,7 @@ def play_window(
 
             if stream:
                 command.append("--ytdl=yes")
+                command.extend(ytdlp.mpv_arguments())
 
             target = str(url)
 

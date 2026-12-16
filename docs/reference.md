@@ -70,6 +70,8 @@ shell.
 | `--no-play` | Prepare everything and start no player. |
 | `--audio-only` | Play the audio with terminal captions instead of video in a window. |
 | `--quality HEIGHT` | Maximum video height for streaming and `--save`. Default `1080`. |
+| `--cookies-from-browser BROWSER` | Read YouTube cookies from this browser, with an optional profile after a colon, as yt-dlp does. Default `brave`. Every yt-dlp run and mpv's yt-dlp use the same cookies. Mutually exclusive with `--cookies`. |
+| `--cookies FILE` | Read YouTube cookies from a Netscape-format cookie file instead of a browser. Mutually exclusive with `--cookies-from-browser`. |
 | `--osc {always,auto,never}` | What mpv's on-screen controller does while a video plays: kept on screen (default), shown when the mouse moves, or never drawn. It is the title bar of a window the compositor does not decorate, and it names the item. |
 | `--subs`, `--subtitles` | Transcribe the item locally where the source publishes no captions. The captions are heard from the audio the item plays - the stream itself, by range, when the site serves the same bytes to every request, and a copy downloaded first otherwise - and are written as they are heard: they appear while the item plays and keep ahead of it. A broadcast is heard from the pieces the playlist the player reads names, one at a time. On a live broadcast this is the only way it gets captions at all. |
 | `--subs-from {auto,published,asr}` | Where subtitles come from. Default `auto`. On a broadcast, `published` leaves it with none, because its captions have to be made. |
@@ -85,6 +87,8 @@ shell.
 | Variable | Effect |
 | --- | --- |
 | `SUBSCAST_LIMIT` | Entries a menu shows. Default `30`. `--limit` overrides it for one run. A value that is not a number leaves the default in place. |
+| `SUBSCAST_COOKIES_FROM_BROWSER` | Browser to read YouTube cookies from, as in `--cookies-from-browser`. Default `brave` when the command line names no cookies. |
+| `SUBSCAST_COOKIES` | Netscape-format cookie file to read YouTube cookies from, as in `--cookies`. Used when `SUBSCAST_COOKIES_FROM_BROWSER` is unset and the command line names no cookies. |
 | `XDG_CACHE_HOME` | Cache root. Default `~/.cache`. The cache goes in `<root>/subcast/<source>/`. |
 | `XDG_CONFIG_HOME` | Config root. Default `~/.config`. Saved feeds live in `<root>/subcast/feeds.json`. |
 
@@ -135,7 +139,7 @@ is not swept, because a picker refreshes it from the source anyway.
 | `bloomberg` | A Bloomberg podcast series. Bloomberg's own pages refuse anything that is not a browser, so the show is read where it is hosted: its show page names the programme and links the feed it is syndicated as. Everything after that is a podcast feed. |
 | `podcast` | Any RSS feed whose items enclose audio. The enclosure is the audio and `itunes:duration` its length, and a resolve has nothing left to find. A transcript a feed publishes is not read: it is timed against the file the publisher made, which is not always the file that arrives (`--subs` hears the audio that plays). |
 | `rte` | Any RTÉ Radio 1 programme. Its page is a listing, and an episode URL is one item. Subcast reads the clip list and the programme's own schedule from the pages it fetches, and drives the RTÉ player in a headless browser for the stream URL, so an item of this source is never played from its page URL. Segment titles come from the clock times where the clip list carries them, and from the spoken words where it does not. A captioned episode plays the audio it was transcribed from, not a second fetch of the stream. |
-| `youtube` | Videos, playlists and channels, listed with `yt-dlp --flat-playlist`. Chapters and caption tracks come from the player JSON. A broadcast is marked as one: it is played as it airs, and captioned by transcribing it while it plays. |
+| `youtube` | Videos, playlists and channels, listed with `yt-dlp --flat-playlist`. Chapters and caption tracks come from the player JSON. A broadcast is marked as one: it is played as it airs, and captioned by transcribing it while it plays. Every yt-dlp run carries the remote JavaScript challenge solver and Brave cookies unless another source is named. |
 
 ## Browser and menu keys
 

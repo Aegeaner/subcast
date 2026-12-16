@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import live, player
+from subcast import live, player, ytdlp
 from subcast.meta import Streams
 from subcast.subtitles import PendingSubtitles, Prepared
 
@@ -463,6 +463,26 @@ def test_the_format_argument_stays_off_hls(monkeypatch, capsys):
         "--ytdl-format=bestvideo[height<=1080][protocol^=https]"
         "+bestaudio/bestvideo[height<=1080]+bestaudio/best"
     ) in commands[0]
+
+
+def test_a_page_mpv_extracts_carries_the_runs_cookies(monkeypatch):
+    monkeypatch.setattr(player, "mpv_path", lambda: "mpv")
+
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        player,
+        "run_mpv",
+        lambda command, *args, **kwargs: commands.append(command) or 0,
+    )
+
+    with ytdlp.using(ytdlp.Cookies(from_browser="firefox")):
+        player.play_window("https://example.test/watch", stream=True)
+        player.play_with_mpv("https://example.test/watch", stream=True)
+
+    assert len(commands) == 2
+
+    for command in commands:
+        assert "--ytdl-raw-options-add=cookies-from-browser=firefox" in command
 
 
 def test_one_url_needs_no_external_track():

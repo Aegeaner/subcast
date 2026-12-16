@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import hls, live
+from subcast import hls, live, ytdlp
 from subcast.live import Piece, Placed
 
 # The clock a faked broadcast publishes against, and the first piece number
@@ -400,6 +400,29 @@ def test_the_playlist_is_asked_for_with_the_selector_the_player_uses(monkeypatch
     assert command[0] == "yt-dlp"
     assert command[command.index("-f") + 1] == "worstaudio/worst"
     assert command[command.index("-g") + 1] == PAGE
+
+
+def test_the_capture_resolves_the_playlist_with_the_runs_cookies(monkeypatch):
+    asked: list[list[str]] = []
+
+    def run(command, **kwargs):
+        asked.append(list(command))
+
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=f"{MANIFEST}\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(live.subprocess, "run", run)
+
+    with ytdlp.using(ytdlp.Cookies(file="/tmp/youtube-cookies.txt")):
+        assert live.manifest_url(PAGE) == MANIFEST
+
+    command = asked[0]
+    index = command.index("--cookies")
+    assert command[index + 1] == "/tmp/youtube-cookies.txt"
 
 
 def test_a_broadcast_that_cannot_be_resolved_is_reported(monkeypatch):

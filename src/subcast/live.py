@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-from . import hls
+from . import hls, ytdlp
 from .player import LIVE_AUDIO_FORMAT
 from .srt import split_cues, write_srt
 from .subtitles import GrowingCaptions, transcribe_cues
@@ -239,6 +239,7 @@ def manifest_url(
             "15",
             "-f",
             LIVE_AUDIO_FORMAT,
+            *ytdlp.yt_dlp_arguments(),
             "-g",
             page_url,
         ],

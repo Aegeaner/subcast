@@ -83,6 +83,15 @@ within seconds and without using the GPU. The window names the item it plays
 rather than the URL it was fetched from, and keeps naming it for as long as it
 plays.
 
+Subcast reads YouTube cookies from Brave by default, so a browser signed in to
+YouTube is used before YouTube asks you to sign in to confirm you are not a
+bot. Name another browser or a cookie file when you need to:
+
+```bash
+subcast https://youtu.be/<id> --cookies-from-browser firefox
+subcast https://youtu.be/<id> --cookies ~/youtube-cookies.txt
+```
+
 **Open the feed browser.** Run subcast with no arguments on a terminal and it
 opens the Rich feed browser: your saved feeds with the source each is read by.
 Move with the arrow keys or `j`/`k`, press Enter to open a feed's episodes,

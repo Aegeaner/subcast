@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **YouTube cookies and the challenge solver reach every extraction.**
+  Subcast reads YouTube cookies from Brave by default, so an extraction does
+  not fail with "Sign in to confirm you're not a bot" when Brave is signed in.
+  A run can name another browser with `--cookies-from-browser` or a
+  Netscape-format file with `--cookies`, or set
+  `SUBSCAST_COOKIES_FROM_BROWSER` and `SUBSCAST_COOKIES` for the shell and
+  every run. Listing, resolving, captions, downloads, live capture and both
+  player paths hand the same options to yt-dlp, including the yt-dlp mpv
+  starts for a page URL. Every extraction also asks yt-dlp for its remote
+  JavaScript challenge solver, so a signed-in extraction can still select
+  formats. (`ytdlp.yt_dlp_arguments`, `ytdlp.mpv_arguments`,
+  `ytdlp.DEFAULT_BROWSER`, `ytdlp.Cookies`, `cli.run_once`,
+  `player.play_window`, `player.play_with_mpv`, `captionbar._play_once`,
+  `live.manifest_url`, `sources.youtube`)
+
 - **A modern Rich browser for feeds and episodes.** On a terminal, subcast
   opens a full-screen feed list with colour, arrow/j-k navigation, a help
   overlay and a command entry. Choosing a feed opens its episodes in a

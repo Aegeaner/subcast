@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import background, cli, config, player
+from subcast import background, cli, config, player, ytdlp
 from subcast.media import Ranged
 from subcast.sources import Captions, Media, rte
 
@@ -110,6 +110,29 @@ def in_cache(
         "CACHE_DIR",
         tmp_path / "cache",
     )
+
+
+def test_the_command_line_selects_the_runs_cookies(monkeypatch):
+    seen: list[ytdlp.Cookies] = []
+
+    monkeypatch.setattr(
+        cli,
+        "show_feeds",
+        lambda: seen.append(ytdlp.active()) or 0,
+    )
+
+    status = cli.run_once(
+        cli.parse_args(
+            [
+                "--feeds",
+                "--cookies-from-browser",
+                "firefox",
+            ]
+        )
+    )
+
+    assert status == 0
+    assert seen == [ytdlp.Cookies(from_browser="firefox")]
 
 
 def test_published_captions_are_used_without_being_asked_for():

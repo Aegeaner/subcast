@@ -12,12 +12,14 @@ from pathlib import Path
 
 import pytest
 
+from subcast import ytdlp
 from subcast.sources import Captions, Media, Segment, youtube
 from subcast.sources.youtube import (
     SOURCE,
     as_vtt,
     audio_download,
     flatten_url,
+    media_download,
     parse_entries,
     parse_media,
     yt_dlp_available,
@@ -489,6 +491,10 @@ def test_a_flat_listing_is_bounded_at_the_command_line(monkeypatch):
             "--flat-playlist",
             "--playlist-end",
             "5",
+            "--remote-components",
+            "ejs:github",
+            "--cookies-from-browser",
+            "brave",
             "https://www.youtube.com/@someone",
         ]
     ]
@@ -642,6 +648,46 @@ def test_resolve_asks_for_the_whole_video(monkeypatch):
     )
 
 
+def test_every_yt_dlp_call_carries_the_runs_cookies(monkeypatch, tmp_path):
+    """
+    A run's cookies reach listing, resolve, captions, audio and video
+    downloads alike: YouTube refuses an extraction without them.
+    """
+
+    def write(command):
+        if "-o" not in command:
+            return
+
+        target = command[command.index("-o") + 1].replace(".%(ext)s", "")
+
+        if "--write-subs" in command:
+            Path(f"{target}.en.vtt").write_text("WEBVTT\n")
+
+        elif "--merge-output-format" in command:
+            Path(f"{target}.mp4").write_bytes(b"video")
+
+        else:
+            Path(f"{target}.webm").write_bytes(b"audio")
+
+    commands = fake_yt_dlp(
+        monkeypatch,
+        result='{"id": "abc123"}',
+        side_effect=write,
+    )
+
+    with ytdlp.using(ytdlp.Cookies(from_browser="firefox")):
+        yt_dlp_json(f"{WATCH}abc123")
+        audio_download(f"{WATCH}abc123", tmp_path / "audio")
+        SOURCE.caption_file(f"{WATCH}abc123", "en", tmp_path / "captions")
+        media_download(f"{WATCH}abc123", tmp_path / "video")
+
+    assert len(commands) == 4
+
+    for command in commands:
+        index = command.index("--cookies-from-browser")
+        assert command[index + 1] == "firefox"
+
+
 def test_downloading_audio_returns_the_file_yt_dlp_wrote(
     monkeypatch,
     tmp_path: Path,
@@ -673,6 +719,10 @@ def test_downloading_audio_returns_the_file_yt_dlp_wrote(
             "-o",
             f"{stem}.%(ext)s",
             "--no-playlist",
+            "--remote-components",
+            "ejs:github",
+            "--cookies-from-browser",
+            "brave",
             f"{WATCH}abc123",
         ]
     ]
@@ -751,6 +801,10 @@ def test_downloading_captions_returns_the_vtt_yt_dlp_wrote(
             "-o",
             f"{stem}.%(ext)s",
             "--no-playlist",
+            "--remote-components",
+            "ejs:github",
+            "--cookies-from-browser",
+            "brave",
             f"{WATCH}abc123",
         ]
     ]

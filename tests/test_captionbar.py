@@ -2,7 +2,47 @@
 
 from __future__ import annotations
 
-from subcast import captionbar
+from pathlib import Path
+
+from subcast import captionbar, ytdlp
+
+
+def test_the_terminal_caption_player_hands_mpv_the_runs_cookies(
+    monkeypatch,
+    tmp_path,
+):
+    class Process:
+        def poll(self):
+            return 0
+
+        def wait(self):
+            return 0
+
+        def terminate(self):
+            pass
+
+    commands: list[list[str]] = []
+
+    monkeypatch.setattr(captionbar, "mpv_path", lambda: "mpv")
+    monkeypatch.setattr(captionbar, "socket_directory", lambda: tmp_path)
+    monkeypatch.setattr(
+        captionbar.subprocess,
+        "Popen",
+        lambda command: commands.append(command) or Process(),
+    )
+    monkeypatch.setattr(captionbar, "_follow", lambda *args, **kwargs: 0)
+
+    with ytdlp.using(ytdlp.Cookies(from_browser="firefox")):
+        captionbar._play_once(
+            Path("/tmp/example.mp3"),
+            None,
+            None,
+            1,
+            True,
+            None,
+        )
+
+    assert "--ytdl-raw-options-add=cookies-from-browser=firefox" in commands[0]
 
 
 def test_frame_shows_the_segment_title_above_the_dialogue():

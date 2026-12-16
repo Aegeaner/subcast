@@ -20,6 +20,7 @@ import time
 import tty
 from pathlib import Path
 
+from . import ytdlp
 from .player import (
     LIVE_AUDIO_FORMAT,
     SAVE_SECONDS,
@@ -645,6 +646,7 @@ def _play_once(
                     if live
                     else "--ytdl-format=bestaudio/best"
                 ),
+                *ytdlp.mpv_arguments(),
             ]
         )
 

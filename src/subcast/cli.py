@@ -11,7 +11,17 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from . import captionbar, config, feeds, listing, meta, picker, retention, shell
+from . import (
+    captionbar,
+    config,
+    feeds,
+    listing,
+    meta,
+    picker,
+    retention,
+    shell,
+    ytdlp,
+)
 from .background import Background, say
 from .caching import Caching
 from .caching import shared as caching_shared
@@ -247,6 +257,31 @@ def build_parser() -> argparse.ArgumentParser:
         default=1080,
         metavar="HEIGHT",
         help=("Maximum video height for streaming and --save (default: 1080)."),
+    )
+
+    credentials = parser.add_mutually_exclusive_group()
+
+    credentials.add_argument(
+        "--cookies-from-browser",
+        metavar="BROWSER",
+        default=None,
+        help=(
+            "Read YouTube cookies from this browser, as yt-dlp does "
+            "(for example firefox or chrome:PROFILE). Default: "
+            f"{ytdlp.DEFAULT_BROWSER}. Every yt-dlp run and the yt-dlp "
+            "mpv starts use the same cookies."
+        ),
+    )
+
+    credentials.add_argument(
+        "--cookies",
+        metavar="FILE",
+        default=None,
+        help=(
+            "Read YouTube cookies from a Netscape-format cookie file, "
+            "instead of a browser profile (which defaults to "
+            f"{ytdlp.DEFAULT_BROWSER})."
+        ),
     )
 
     parser.add_argument(
@@ -1756,142 +1791,12 @@ def run_once(
     """
 
     try:
-        if args.feeds:
-            return show_feeds()
-
-        if args.remove_feed:
-            return forget_feed(args.remove_feed)
-
-        if args.add_feed:
-            return remember_feed(args)
-
-        # Before this run reads anything out of the cache, so what it drops
-        # is what this run had not looked at yet.
-        dropped = retention.sweep()
-
-        if dropped:
-            print(
-                f"    Dropped {dropped} cached item(s) untouched for "
-                f"more than {config.RETENTION_DAYS} days.",
-                flush=True,
+        with ytdlp.using(ytdlp.from_args(args)):
+            return _run_once(
+                args,
+                caching,
+                wait_for_caching,
             )
-
-        target = resolve_target(args)
-
-        print(
-            f"[1/3] Finding items ({target.source.name}):",
-            flush=True,
-        )
-
-        items, again = menu_entries(
-            target.source,
-            target.url,
-            args,
-        )
-
-        print(f"    {target.description}")
-
-        print(
-            f"    {len(items)} item(s)",
-            flush=True,
-        )
-
-        if args.list:
-            show_listing(target.source, items)
-
-            return 0
-
-        # Where a `d` is worked through, whether it was a marked entry in the
-        # listing or the key while something plays: the shell's queue, or -
-        # for a command line - this run's own.
-        caching = caching if caching is not None else Caching()
-
-        listed = items
-        browsing_now = browsing(args)
-
-        if browsing_now:
-            print()
-
-        while True:
-            if browsing_now:
-                picks = picker.choose(
-                    listed,
-                    again,
-                )
-
-                if not picks:
-                    print(
-                        "    Nothing chosen.",
-                        flush=True,
-                    )
-
-                    if wait_for_caching:
-                        cache_notes(caching)
-
-                    return 0
-
-                chosen_items = [chosen for chosen, download in picks if not download]
-
-                marked = [chosen for chosen, download in picks if download]
-
-                if marked:
-                    print()
-
-                for chosen in marked:
-                    # Queued, not downloaded here: what was marked waits its
-                    # turn behind whatever else was marked, while what was
-                    # chosen to play plays.
-                    cache_ask(
-                        caching,
-                        chosen,
-                        args,
-                        target.source,
-                    )
-
-                if not chosen_items:
-                    if wait_for_caching:
-                        cache_notes(caching)
-
-                    return 0
-
-                print()
-
-            else:
-                chosen_items = listed
-
-            try:
-                interrupted = play_items(
-                    target,
-                    chosen_items,
-                    args,
-                    caching,
-                )
-
-            except KeyboardInterrupt:
-                if not browsing_now:
-                    raise
-
-                interrupted = True
-
-            if not interrupted:
-                break
-
-            if not browsing_now:
-                raise KeyboardInterrupt
-
-            # Ctrl-C in the player goes back to this feed's episodes list;
-            # another Ctrl-C at the list is the caller's to take back.
-            print(flush=True)
-
-        # Whatever is still being kept says so before the run leaves: the
-        # player is gone, and a line about an item that finished after it is
-        # the one thing the `d` was asked for that has not been shown yet. A
-        # shell run leaves them to the shell, which is still there to say
-        # them.
-        if wait_for_caching:
-            cache_notes(caching)
-
-        return 0
 
     except Exception as exc:  # noqa: BLE001 - the command reports it below
         print(
@@ -1900,6 +1805,151 @@ def run_once(
         )
 
         return 1
+
+
+def _run_once(
+    args: argparse.Namespace,
+    caching: Caching | None,
+    wait_for_caching: bool,
+) -> int:
+    """The work of one run, with its cookies already selected."""
+
+    if args.feeds:
+        return show_feeds()
+
+    if args.remove_feed:
+        return forget_feed(args.remove_feed)
+
+    if args.add_feed:
+        return remember_feed(args)
+
+    # Before this run reads anything out of the cache, so what it drops
+    # is what this run had not looked at yet.
+    dropped = retention.sweep()
+
+    if dropped:
+        print(
+            f"    Dropped {dropped} cached item(s) untouched for "
+            f"more than {config.RETENTION_DAYS} days.",
+            flush=True,
+        )
+
+    target = resolve_target(args)
+
+    print(
+        f"[1/3] Finding items ({target.source.name}):",
+        flush=True,
+    )
+
+    items, again = menu_entries(
+        target.source,
+        target.url,
+        args,
+    )
+
+    print(f"    {target.description}")
+
+    print(
+        f"    {len(items)} item(s)",
+        flush=True,
+    )
+
+    if args.list:
+        show_listing(target.source, items)
+
+        return 0
+
+    # Where a `d` is worked through, whether it was a marked entry in the
+    # listing or the key while something plays: the shell's queue, or -
+    # for a command line - this run's own.
+    caching = caching if caching is not None else Caching()
+
+    listed = items
+    browsing_now = browsing(args)
+
+    if browsing_now:
+        print()
+
+    while True:
+        if browsing_now:
+            picks = picker.choose(
+                listed,
+                again,
+            )
+
+            if not picks:
+                print(
+                    "    Nothing chosen.",
+                    flush=True,
+                )
+
+                if wait_for_caching:
+                    cache_notes(caching)
+
+                return 0
+
+            chosen_items = [chosen for chosen, download in picks if not download]
+
+            marked = [chosen for chosen, download in picks if download]
+
+            if marked:
+                print()
+
+            for chosen in marked:
+                # Queued, not downloaded here: what was marked waits its
+                # turn behind whatever else was marked, while what was
+                # chosen to play plays.
+                cache_ask(
+                    caching,
+                    chosen,
+                    args,
+                    target.source,
+                )
+
+            if not chosen_items:
+                if wait_for_caching:
+                    cache_notes(caching)
+
+                return 0
+
+            print()
+
+        else:
+            chosen_items = listed
+
+        try:
+            interrupted = play_items(
+                target,
+                chosen_items,
+                args,
+                caching,
+            )
+
+        except KeyboardInterrupt:
+            if not browsing_now:
+                raise
+
+            interrupted = True
+
+        if not interrupted:
+            break
+
+        if not browsing_now:
+            raise KeyboardInterrupt
+
+        # Ctrl-C in the player goes back to this feed's episodes list;
+        # another Ctrl-C at the list is the caller's to take back.
+        print(flush=True)
+
+    # Whatever is still being kept says so before the run leaves: the
+    # player is gone, and a line about an item that finished after it is
+    # the one thing the `d` was asked for that has not been shown yet. A
+    # shell run leaves them to the shell, which is still there to say
+    # them.
+    if wait_for_caching:
+        cache_notes(caching)
+
+    return 0
 
 
 if __name__ == "__main__":

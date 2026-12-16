@@ -420,9 +420,9 @@ are Apache-2.0, and mpv is a separate program, executed rather than linked.
 ## What is next
 
 Local files and arbitrary URLs as sources; an `--rss` surface for podcast feeds,
-which play by URL today; per-source options such as cookies for age-restricted
-videos; and following a broadcast's own live caption playlist, which needs no
-GPU but the same growing-subtitle plumbing a broadcast's captions already have.
+which play by URL today; and following a broadcast's own live caption playlist,
+which needs no GPU but the same growing-subtitle plumbing a broadcast's
+captions already have.
 
 ## The shell
 
