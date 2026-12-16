@@ -380,7 +380,7 @@ def choose_keys(
     the selected set when Space or `d` has marked entries. `d` marks the
     highlighted entry for the cache, Space toggles it for playback, `r`
     refreshes, and `q`, Escape or Ctrl-C leaves the listing. Ctrl-C raises
-    to the caller so it can step back to the feed list.
+    to the caller so it can step back to the shell prompt.
     """
 
     displayed = list(items)
@@ -388,6 +388,7 @@ def choose_keys(
     chosen: dict[int, bool] = {}
     status = ""
     current: Background[list[Media]] | None = None
+    screen_console = console or Console()
 
     def begin_refresh(quiet: bool = False) -> None:
         nonlocal current, status
@@ -404,11 +405,19 @@ def choose_keys(
         status = REFRESHING.strip()
 
     def render():
-        return ui.episode_view(displayed, selected, chosen, status)
+        rows = max(1, screen_console.size.height - 6)
+
+        return ui.episode_view(
+            displayed,
+            selected,
+            chosen,
+            status,
+            visible=rows,
+        )
 
     begin_refresh(quiet=True)
 
-    with ui.key_reader(keys) as read, ui.LiveScreen(render, console) as screen:
+    with ui.key_reader(keys) as read, ui.LiveScreen(render, screen_console) as screen:
         while True:
             key = read(POLL_SECONDS)
 

@@ -23,19 +23,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `player.play_window`, `player.play_with_mpv`, `captionbar._play_once`,
   `live.manifest_url`, `sources.youtube`)
 
-- **A modern Rich browser for feeds and episodes.** On a terminal, subcast
-  opens a full-screen feed list with colour, arrow/j-k navigation, a help
-  overlay and a command entry. Choosing a feed opens its episodes in a
-  key-driven Rich menu: Space picks entries for playback, `d` marks entries
-  for the cache, `r` refreshes and `q` goes back. Pipes, redirected input and
-  injected readers keep the append-only line shell and typed selection.
-  (`ui.feed_menu`, `ui.Keys`, `ui.LiveScreen`, `picker.choose_keys`,
-  `shell.run_interactive`)
+- **A key-driven Rich episode picker.** On a terminal, a listing's episodes
+  open in a key-driven view: arrows or `j`/`k` move and `Home`/`End` jump,
+  Space picks entries for playback, `d` marks entries for the cache, `r`
+  refreshes, and `q` or `Escape` returns to the prompt. The view scrolls with
+  the highlight so the selected entry stays on screen. Pipes, redirected input
+  and injected readers keep typed selection, and the shell itself is always
+  the append-only line prompt with `/list`, `/add`, `/remove`, `/help` and
+  `/feed` visible. (`ui.Keys`, `ui.LiveScreen`, `picker.choose_keys`)
 
 - **Ctrl-C steps back one level in the shell.** In an episode, Ctrl-C stops
   playback and returns to the same feed's episodes list; at that list, the next
-  Ctrl-C returns to the saved feed list. Outside a listing, Ctrl-C still ends
-  the run. (`cli.play_items`, `cli.INTERRUPTED_STATUSES`, `shell.run_command`)
+  Ctrl-C returns to the prompt and prints the saved feeds. Outside a listing,
+  Ctrl-C still ends the run. (`cli.play_items`, `cli.INTERRUPTED_STATUSES`,
+  `shell.run_command`)
 
 - **An item can be kept in the background, without watching it.** A `d` after a
   choice in the picker - `3d` from a feed or a channel's listing - downloads that

@@ -18,11 +18,10 @@ opens the feed called `morning`, which is the latest episode of RTÉ Morning
 Ireland. A machine whose feeds file has never been written is given that feed
 the first time a run needs one.
 
-Run subcast with no arguments on a terminal and it opens the Rich feed browser:
-saved feeds with their sources and URLs, with arrow-key navigation. Press `/`
-to enter the command shell, `?` for help, `r` to reload the feeds, and `q` to
-quit. With non-terminal input, subcast reads shell commands from standard input
-until `/quit` or the end of it.
+Run subcast with no arguments and it opens the command shell, which reads
+commands from standard input until `/quit` or the end of it, on a terminal and
+in a pipe alike. The prompt opens with `/help` printed, and every command stays
+in the terminal's scrollback.
 
 | Command | Effect |
 | --- | --- |
@@ -45,11 +44,12 @@ else on the line is completed. What a command does not do is
 end the shell: a URL that does not work, a feed that does not answer and an
 interrupted playback all report themselves and the prompt returns. A command
 that fails prints its `Error:` line and the shell reads the next command.
-Playback that reaches its end returns to the same feed's episode list, and
-Ctrl-C steps back one level: from an episode to that list, and from that list
-to the feed list. `/quit`, Ctrl-D, `SIGTERM` and `SIGHUP` stop the shell. Every
-argument on the command line is a run, so `subcast --subs` plays the feed a run
-with no URL opens rather than opening the shell.
+Playback that reaches its end returns to the same feed's episode list, and on a
+terminal Ctrl-C steps back one level: from an episode to that list, and from
+that list to the prompt with the saved feeds printed. `/quit`, Ctrl-D, `SIGTERM`
+and `SIGHUP` stop the shell. Every argument on the command line is a run, so
+`subcast --subs` plays the feed a run with no URL opens rather than opening the
+shell.
 
 ## Options
 
@@ -141,20 +141,18 @@ is not swept, because a picker refreshes it from the source anyway.
 | `rte` | Any RTÉ Radio 1 programme. Its page is a listing, and an episode URL is one item. Subcast reads the clip list and the programme's own schedule from the pages it fetches, and drives the RTÉ player in a headless browser for the stream URL, so an item of this source is never played from its page URL. Segment titles come from the clock times where the clip list carries them, and from the spoken words where it does not. A captioned episode plays the audio it was transcribed from, not a second fetch of the stream. |
 | `youtube` | Videos, playlists and channels, listed with `yt-dlp --flat-playlist`. Chapters and caption tracks come from the player JSON. A broadcast is marked as one: it is played as it airs, and captioned by transcribing it while it plays. Every yt-dlp run carries the remote JavaScript challenge solver and Brave cookies unless another source is named. |
 
-## Browser and menu keys
+## Episode list keys
 
 | Key | Effect |
 | --- | --- |
 | `↑`/`↓`, `j`/`k` | Move the highlight. `Home` and `End` jump to the ends. |
-| `Enter` | Open the highlighted feed, or play the highlighted episode / selected set. |
-| `Space` | In an episode list, toggle the highlighted entry in the selected set. |
+| `Enter` | Play the highlighted episode, or the selected set. |
+| `Space` | Toggle the highlighted entry in the selected set. |
 | `d` | Mark the highlighted episode for download into the cache with its subtitles. |
-| `r` | In an episode list, refresh the listing; in the feed list, reload the feeds file. |
-| `q`, `Escape` | Go back one screen; from the feed list, leave the shell. |
-| `/` | Enter the command shell from the feed list. |
-| `?` | Show the command help overlay in the feed list. |
-| `1`–`9` | Jump to that numbered entry, in either menu. |
-| `Ctrl-C` | Stop playback and go back one level: episode → that feed's episode list → feed list → leave the shell. |
+| `r` | Refresh the listing. |
+| `q`, `Escape` | Leave the episode list and return to the prompt. |
+| `1`–`9` | Jump to that numbered entry. |
+| `Ctrl-C` | Stop playback and go back one level: episode → that feed's episode list → prompt with the saved feeds. |
 
 ## Player keys
 
@@ -167,7 +165,7 @@ Keys go to mpv, so any binding in your `mpv.conf` works.
 | `d` | Put the item being played into the cache, with its subtitles, without stopping the playback. The work goes into the run's queue and is done beside the playback, so the key does not wait for it: `Cached: <path>` and `Subtitles ready: <path>` are said as each half lands, and asking for the same item again says where it stands instead of queueing it twice. The binding is made over mpv's IPC as playback starts, so it works whether mpv's window or the terminal has the keyboard, and nothing of yours is written into an `input.conf`. It does nothing on a broadcast, which has no finished audio to keep. |
 | `d` in the shell | The same, and the command returns to the prompt while it goes: the item is kept in the background, and its lines are said over the prompt as they land. A command line with no shell waits for them, because the process is all that keeps them alive. |
 | `PageUp`, `PageDown` | Jump to the previous or next published segment. |
-| `Ctrl-C` | Stop what is running and clear the terminal block. In the shell it goes back one level: from an episode to the same feed's episodes list, and from that list to the feed list. `/quit` leaves the shell. |
+| `Ctrl-C` | Stop what is running and clear the terminal block. In the shell it goes back one level: from an episode to the same feed's episodes list, and from that list to the prompt with the saved feeds. `/quit` leaves the shell. |
 
 An item being kept prints no progress line, because a percentage replaces the
 line before it: it belongs to a terminal that is watching one thing, and the

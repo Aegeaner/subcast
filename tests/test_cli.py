@@ -1182,7 +1182,7 @@ def test_a_video_that_ends_or_fails_returns_to_its_feeds_episode_list(
     """
     Playing a video to its end, or having mpv fail to load it, reopens the
     same feed's episode list, so another video can be picked without
-    navigating back from the feed list.
+    returning to the prompt and reopening the feed.
     """
 
     in_config_dir(monkeypatch, tmp_path)
@@ -1240,7 +1240,7 @@ def test_a_second_interrupt_at_the_episode_list_leaves_the_feed(
     """
     The next Ctrl-C is the listing's own: it leaves the feed instead of
     putting the same menu up again, which is how the shell returns to the
-    feed list.
+    prompt and prints the saved feeds.
     """
 
     in_config_dir(monkeypatch, tmp_path)

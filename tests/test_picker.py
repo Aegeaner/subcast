@@ -254,6 +254,25 @@ def test_a_listing_with_nothing_in_it_asks_nothing():
     assert asked == []
 
 
+def test_a_long_listing_keeps_the_selected_entry_on_screen():
+    console = Console(file=StringIO(), force_terminal=False, width=100)
+    items = listing(*(f"E{index:02}" for index in range(1, 31)))
+
+    console.print(
+        ui.episode_view(
+            items,
+            29,
+            {},
+            visible=5,
+        )
+    )
+
+    written = console.file.getvalue()
+
+    assert "E30" in written
+    assert "E01" not in written
+
+
 def scripted(
     *answers: str | None,
 ) -> Callable[[str], str | None]:

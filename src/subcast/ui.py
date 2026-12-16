@@ -1,4 +1,4 @@
-"""Modern terminal interface: keys, rich screens, and the feed browser."""
+"""Terminal key reader and the Rich episode screen."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import termios
 import tty
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
-from typing import NamedTuple
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
@@ -18,28 +16,16 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from . import caching, feeds
 from .captionbar import clock
 from .sources import Media
 
-# How long a key read waits before the caller can refresh notices or a
-# background listing refresh.
-POLL_SECONDS = 0.2
-
-# The keys the menus understand.
+# The keys the episode picker understands.
 UP = "up"
 DOWN = "down"
 ENTER = "enter"
 ESC = "esc"
 SPACE = "space"
 CTRL_C = "ctrl_c"
-
-
-class Action(NamedTuple):
-    """What the feed browser chose to do next."""
-
-    kind: str
-    value: str = ""
 
 
 class Keys:
@@ -87,15 +73,6 @@ class Keys:
         if first == b" ":
             return SPACE
 
-        if first == b"\t":
-            return "tab"
-
-        if first in (b"\x7f", b"\x08"):
-            return "backspace"
-
-        if first == b"\x04":
-            return "eof"
-
         try:
             return first.decode("utf-8").lower()
         except UnicodeDecodeError:
@@ -129,16 +106,12 @@ class Keys:
         mapping = {
             b"[A": UP,
             b"[B": DOWN,
-            b"[C": "right",
-            b"[D": "left",
             b"[H": "home",
             b"[F": "end",
             b"[1~": "home",
             b"[4~": "end",
             b"OA": UP,
             b"OB": DOWN,
-            b"OC": "right",
-            b"OD": "left",
             b"OH": "home",
             b"OF": "end",
         }
@@ -200,193 +173,14 @@ class LiveScreen:
             self._live = None
 
 
-def feed_view(
-    entries: list[feeds.Feed],
-    selected: int,
-    show_help: bool = False,
-    notices: list[str] | None = None,
-    help_text: str = "",
-) -> RenderableType:
-    """The renderable showing the saved feeds and the current selection."""
-
-    table = Table(
-        show_header=True,
-        header_style="bold cyan",
-        box=None,
-        expand=True,
-        padding=(0, 1),
-    )
-    table.add_column("", width=2)
-    table.add_column("#", justify="right", style="dim", width=3)
-    table.add_column("Name", style="bold")
-    table.add_column("Source", style="magenta")
-    table.add_column("URL", style="dim")
-
-    for index, feed in enumerate(entries):
-        selected_row = index == selected
-        table.add_row(
-            "▶" if selected_row else " ",
-            str(index + 1),
-            feed.name,
-            feeds.source_of(feed.url) or "?",
-            feed.url,
-            style="bold black on cyan" if selected_row else "",
-        )
-
-    if entries:
-        body: RenderableType = table
-
-    else:
-        body = Text(
-            "No feeds saved yet. Press / and use /add <alias> <url>.",
-            style="yellow",
-        )
-
-    parts: list[RenderableType] = [
-        Panel(
-            body,
-            title="subcast — feeds",
-            title_align="left",
-            border_style="cyan",
-        )
-    ]
-
-    if show_help and help_text:
-        parts.append(
-            Panel(
-                Text(help_text.rstrip()),
-                title="/help",
-                title_align="left",
-                border_style="dim",
-            )
-        )
-
-    if notices:
-        parts.append(
-            Panel(
-                Text("\n".join(notices[-3:])),
-                title="notices",
-                title_align="left",
-                border_style="green",
-            )
-        )
-
-    parts.append(
-        Text(
-            "↑/↓ or j/k move · Enter open · / command · ? help · q quit",
-            style="dim",
-        )
-    )
-
-    return Group(*parts)
-
-
-@dataclass
-class _FeedState:
-    entries: list[feeds.Feed]
-    selected: int = 0
-    show_help: bool = False
-
-
-def feed_menu(
-    entries: list[feeds.Feed],
-    jobs: caching.Caching | None = None,
-    keys: KeyReader | None = None,
-    console: Console | None = None,
-    help_text: str = "",
-) -> Action:
-    """Choose a saved feed, enter command mode, or quit."""
-
-    state = _FeedState(list(entries))
-    notices: list[str] = []
-
-    def render() -> RenderableType:
-        return feed_view(
-            state.entries,
-            state.selected,
-            state.show_help,
-            notices,
-            help_text,
-        )
-
-    with key_reader(keys) as read, LiveScreen(render, console) as screen:
-        while True:
-            try:
-                key = read(POLL_SECONDS)
-
-            except KeyboardInterrupt:
-                return Action("quit")
-
-            if key is None:
-                if jobs is not None:
-                    said = jobs.take_notes()
-
-                    if said:
-                        notices.extend(said)
-
-                        while len(notices) > 3:
-                            notices.pop(0)
-
-                        screen.update()
-
-                continue
-
-            if key == CTRL_C:
-                return Action("quit")
-
-            if key in (UP, "k"):
-                state.selected = max(0, state.selected - 1)
-
-            elif key in (DOWN, "j"):
-                last = max(0, len(state.entries) - 1)
-                state.selected = min(last, state.selected + 1)
-
-            elif key == "home":
-                state.selected = 0
-
-            elif key == "end":
-                state.selected = max(0, len(state.entries) - 1)
-
-            elif key == "r":
-                state.entries = feeds.load()
-                state.selected = 0
-
-            elif key in ("?", "h"):
-                state.show_help = not state.show_help
-
-            elif key == "/":
-                return Action("command")
-
-            elif key in ("q", ESC):
-                return Action("quit")
-
-            elif key == ENTER:
-                if state.entries:
-                    return Action("feed", state.entries[state.selected].name)
-
-                notices.append("No feeds saved yet; press / to add one.")
-
-            else:
-                try:
-                    number = int(key)
-
-                except (TypeError, ValueError):
-                    pass
-
-                else:
-                    if 1 <= number <= len(state.entries):
-                        state.selected = number - 1
-
-            screen.update()
-
-
 def episode_view(
     items: list[Media],
     selected: int,
     chosen: dict[int, bool],
     status: str = "",
+    visible: int | None = None,
 ) -> RenderableType:
-    """The renderable showing a feed's episodes and what is marked."""
+    """The renderable showing a listing's episodes and what is marked."""
 
     table = Table(
         show_header=False,
@@ -400,7 +194,16 @@ def episode_view(
     table.add_column("", style="green", width=7)
     table.add_column("Length", justify="right", style="dim", width=7)
 
-    for index, item in enumerate(items):
+    start = 0
+    end = len(items)
+
+    if visible is not None and len(items) > visible:
+        visible = max(1, visible)
+        start = min(max(0, selected - visible // 2), len(items) - visible)
+        end = start + visible
+
+    for index in range(start, end):
+        item = items[index]
         selected_row = index == selected
         mark = ""
 

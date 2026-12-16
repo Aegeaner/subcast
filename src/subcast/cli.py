@@ -98,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Audio page or schedule, a Bloomberg podcast, an Acast "
             "show page, a podcast feed, or an RTÉ Radio 1 programme "
             "or episode page), or give it no arguments at all to open "
-            "the feed browser and command shell."
+            "the command shell."
         )
     )
 
@@ -111,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
             "schedule, a Bloomberg podcast series, an Acast show page or "
             "a publisher's page it serves, a podcast feed, or an RTÉ "
             "Radio 1 programme or episode URL. Omit for the feed called "
-            f"{feeds.DEFAULT_NAME!r}; no arguments at all opens the feed browser."
+            f"{feeds.DEFAULT_NAME!r}; no arguments at all opens the command shell."
         ),
     )
 

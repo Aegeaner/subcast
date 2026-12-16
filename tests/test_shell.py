@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import background, caching, cli, config, feeds, shell, ui
+from subcast import background, caching, cli, config, feeds, shell
 
 
 class Shell:
@@ -285,55 +285,10 @@ def test_a_command_line_the_parser_refuses_is_one_command_not_the_shell():
     assert box.runs == [["--feeds"]]
 
 
-def test_the_interactive_browser_returns_to_the_feed_list_on_interrupt(monkeypatch):
+def test_an_interrupted_feed_returns_to_the_prompt_with_the_feeds():
     """
-    The Rich browser opens a feed from its feed list; Ctrl-C at the episode
-    list returns to the same feed list, and quitting leaves cleanly.
-    """
-
-    actions = iter(
-        [
-            ui.Action("feed", "c4"),
-            ui.Action("quit"),
-        ]
-    )
-    shown: list[int] = []
-
-    def feed_menu(entries, **keywords):
-        shown.append(1)
-        return next(actions)
-
-    monkeypatch.setattr(shell.ui, "feed_menu", feed_menu)
-    monkeypatch.setattr(shell.feeds, "load", lambda: [])
-
-    box = Shell()
-
-    def once(arguments: list[str]) -> int:
-        box.runs.append(arguments)
-        raise KeyboardInterrupt
-
-    box.once = once
-
-    assert (
-        shell.run(
-            box.parse,
-            box.once,
-            read=box.typed,
-            tell=box.told.append,
-            jobs=caching.Caching(),
-            interactive=True,
-        )
-        == 0
-    )
-
-    assert box.runs == [["--feed", "c4", "--pick", "--subs"]]
-    assert len(shown) == 2
-
-
-def test_an_interrupted_feed_returns_to_the_feed_list():
-    """
-    Ctrl-C at an episode list stops the feed command and shows the saved
-    feeds again, then the prompt reads the next command.
+    Ctrl-C at an episode list stops the feed command, prints the saved feeds
+    again and leaves the prompt for the next command.
     """
 
     box = Shell("/feed c4", "/quit")

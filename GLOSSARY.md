@@ -48,9 +48,9 @@ _Avoid_: Command, session (outside the **Shell**)
 The interactive session subcast opens with no arguments, which turns typed or chosen commands into **Runs**.
 _Avoid_: REPL, CLI (for the session)
 
-**Browser**:
-The terminal screens that move from the saved **Feed** list to a **Feed**'s **Episodes** and then to playback.
-_Avoid_: File browser, menu system
+**Picker**:
+The key-driven terminal menu for choosing an episode from a **Listing**.
+_Avoid_: Browser, menu system
 
 **Cache**:
 The per-**Item** files kept between **Runs**: audio, **Transcript**, **Captions**, **Segments** and playback position.

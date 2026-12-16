@@ -8,16 +8,14 @@ run the command line would have made. `/feed bbcnews` is
 listings, the picker, the feeds file, the captions and the player are the
 ones that were already there.
 
-On a terminal the shell opens the Rich feed browser (`ui.feed_menu`), which
-moves into a feed's key-driven episode list and back. Commands are still read
-from standard input when input is not a terminal, so a pipe drives the shell
-too and it stops at the end of its input. TAB completes the name `/feed` is
-given, and what it completes from is the feeds file read at that moment, so a
-feed kept or forgotten in the same session completes without anything being
-kept in step. Ctrl-C is the one thing a shell has to get right: it steps back
-one level - from playback to the episode list, from that list to the feed
-list - and a run told to end by a signal is not caught here: that is the
-shell being told to go away.
+The shell reads commands from standard input on a terminal and in a pipe alike,
+so the prompt, the help and every command stay visible in one scrollback. TAB
+completes the name `/feed` is given, and what it completes from is the feeds
+file read at that moment, so a feed kept or forgotten in the same session
+completes without anything being kept in step. Ctrl-C is the one thing a shell
+has to get right: it steps back one level - from playback to the episode
+list, from that list to the prompt and the saved feeds - and a run told to end
+by a signal is not caught here: that is the shell being told to go away.
 
 An item a command asked to keep outlives the command: the prompt comes back
 while it is downloaded and heard, and the shell is what says the lines the
@@ -36,7 +34,7 @@ import threading
 from collections.abc import Callable
 from typing import NamedTuple
 
-from . import caching, feeds, ui
+from . import caching, feeds
 
 # What `input` reads a line with when a line editor is there to read it.
 # TAB completion is the editor's, so a platform that has none is a prompt
@@ -345,28 +343,23 @@ def run_command(
     once: Callable[[argparse.Namespace], int],
     arguments: list[str],
     tell: Callable[[str], None],
-    interactive: bool = False,
 ) -> None:
     """
     Run one command, and let nothing it does end the shell.
 
     Ctrl-C is the command's own: in a feed the player goes back to the
-    episodes list first, and an interrupt at that list returns to the feed
-    list. In the interactive browser the feed list is already a screen and
-    is redrawn by the caller; in the line shell the saved feeds are printed.
-    A failure is one command that did not work, reported the way a command
-    line reports it - in case a command ever fails outside the reporting
-    `once` already does - and a signal asking the whole run to end is not
-    caught at all: that one is the shell being told to go.
+    episodes list first, and an interrupt at that list returns to the prompt
+    and prints the saved feeds again. A failure is one command that did not
+    work, reported the way a command line reports it - in case a command ever
+    fails outside the reporting `once` already does - and a signal asking the
+    whole run to end is not caught at all: that one is the shell being told to
+    go.
     """
 
     try:
         once(parse(arguments))
 
     except KeyboardInterrupt:
-        if interactive:
-            return
-
         tell(STOPPED)
 
         if "--feed" in arguments:
@@ -592,7 +585,6 @@ def handle_line(
     parse: Callable[[list[str]], argparse.Namespace],
     once: Callable[[argparse.Namespace], int],
     tell: Callable[[str], None],
-    interactive: bool = False,
 ) -> bool:
     """
     Run one typed command. False means the line asked to leave the shell.
@@ -635,57 +627,9 @@ def handle_line(
         once,
         arguments,
         tell,
-        interactive=interactive,
     )
 
     return True
-
-
-def run_interactive(
-    parse: Callable[[list[str]], argparse.Namespace],
-    once: Callable[[argparse.Namespace], int],
-    read: Callable[[str], str | None],
-    tell: Callable[[str], None],
-    jobs: caching.Caching,
-) -> int:
-    """
-    Show the Rich feed list and open the chosen feed's episodes.
-
-    Ctrl-C in an episode goes back to that feed's episodes list; Ctrl-C at
-    the episodes list returns to this feed list; Ctrl-C at the feed list
-    leaves the shell.
-    """
-
-    while True:
-        action = ui.feed_menu(
-            feeds.load(),
-            jobs=jobs,
-            help_text=help_text(),
-        )
-
-        if action.kind == "quit":
-            return leave(jobs, tell)
-
-        if action.kind == "command":
-            line = read_command(read, tell, jobs)
-
-            if line is None:
-                return leave(jobs, tell)
-
-            kept_lines(jobs, tell)
-
-            if not handle_line(line, parse, once, tell, interactive=True):
-                return leave(jobs, tell)
-
-            continue
-
-        run_command(
-            parse,
-            once,
-            feed_arguments(action.value),
-            tell,
-            interactive=True,
-        )
 
 
 def run(
@@ -694,7 +638,6 @@ def run(
     read: Callable[[str], str | None] = typed_line,
     tell: Callable[[str], None] = print,
     jobs: caching.Caching | None = None,
-    interactive: bool | None = None,
 ) -> int:
     """
     Read commands until /quit, the end of the input, or a signal.
@@ -703,17 +646,10 @@ def run(
     arguments it means and running one is what any other run does. `jobs` is
     the queue the runs of this shell ask to keep items in - the process's
     own unless a caller says otherwise - and the shell is what says its
-    lines while the prompt is up. On a terminal the modern feed browser is
-    the default; a pipe or an injected reader keeps the line shell.
+    lines while the prompt is up.
     """
 
     jobs = jobs if jobs is not None else caching.shared()
-
-    if interactive is None:
-        interactive = read is typed_line and sys.stdin.isatty() and sys.stdout.isatty()
-
-    if interactive:
-        return run_interactive(parse, once, read, tell, jobs)
 
     tell(greeting())
 

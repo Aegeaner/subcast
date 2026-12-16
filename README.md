@@ -92,25 +92,25 @@ subcast https://youtu.be/<id> --cookies-from-browser firefox
 subcast https://youtu.be/<id> --cookies ~/youtube-cookies.txt
 ```
 
-**Open the feed browser.** Run subcast with no arguments on a terminal and it
-opens the Rich feed browser: your saved feeds with the source each is read by.
-Move with the arrow keys or `j`/`k`, press Enter to open a feed's episodes,
-`/` to use the command shell, `?` for help, and `q` to quit.
-
-Each feed opens its episode list. Move with the arrows or `j`/`k`; Enter plays
-the highlighted episode, Space picks several, `d` marks one for caching with
-its subtitles, `r` refreshes the listing, and `q` returns to the feed list.
-When playback ends, the same feed's episode list comes back for another pick.
-
-Ctrl-C steps back one level: while an episode plays it stops playback and
-returns to that feed's episodes list; at the list it returns to the feed list;
-at the feed list it leaves. In the command shell, `/feed` with no name opens
+**Open the command shell.** Run subcast with no arguments and it opens the
+command shell. `/list` prints your saved feeds with the source each is read by,
+`/feed` opens one, `/add` keeps a feed, `/remove` forgets one, `/help` explains
+a command, and `/quit` leaves. Each command is the options it means, so
+`/feed c4` is `subcast --feed c4 --pick --subs`. `/feed` with no name opens
 `morning`, the newest RTÉ Morning Ireland, and `/feed bbcnews` or `/feed 3`
 opens a saved feed by name or number. TAB completes a feed's name after
 `/feed`, one word at a time.
 
-When standard input is not a terminal, the shell reads line commands instead,
-so the same session can be piped:
+Opening a feed shows its key-driven episode list. Move with the arrows or
+`j`/`k`; Enter plays the highlighted episode, Space picks several, `d` marks
+one for caching with its subtitles, `r` refreshes the listing, and `q` returns
+to the prompt. When playback ends, the same feed's episode list comes back for
+another pick.
+
+Ctrl-C steps back one level: while an episode plays it stops playback and
+returns to that feed's episodes list; at the list it returns to the prompt and
+prints the saved feeds. `/quit` and Ctrl-D leave the shell. The same commands
+work in a pipe:
 
 ```
 printf '/list\n/feed c4\n/quit\n' | subcast

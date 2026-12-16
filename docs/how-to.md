@@ -14,32 +14,16 @@ subcast https://youtu.be/<id>
 ```
 
 With no arguments at all, subcast opens the
-[browser and shell](#use-the-feed-browser-and-shell) instead;
+[command shell](#use-the-command-shell) instead;
 `subcast --subs` plays the newest RTÉ Morning Ireland and transcribes it.
 
-## Use the feed browser and shell
+## Use the command shell
 
-Run subcast with no arguments on a terminal and it opens the Rich feed browser.
-Your saved feeds appear with the source each is read by; move with the arrow
-keys or `j`/`k` and press Enter to open a feed. Press `/` to enter the command
-shell, `?` to show help, `r` to reload the feeds file, and `q` to quit.
-
-A feed's episode list is also key-driven: arrows or `j`/`k` move, Enter plays the
-highlighted episode, Space picks entries for playback, `d` marks an entry for
-the cache with its subtitles, `r` refreshes the listing, and `q` returns to the
-feed list. When playback ends, the same feed's episode list comes back.
-
-Ctrl-C steps back one level: while an episode plays it stops playback and
-returns to the same feed's episodes list; at that list it returns to the feed
-list; at the feed list it leaves. A signal that asks the run to end - `SIGTERM`,
-`SIGHUP` - ends it too.
-
-The command shell is available from `/` in the browser, or directly when input
-is not a terminal. `/list` prints the feeds you saved, `/feed` opens one,
-`/add` keeps a feed, `/remove` forgets one, `/help` explains a command, and
-`/quit` leaves. Each command is the options it means, so `/feed c4` is
-`subcast --feed c4 --pick --subs`. Press TAB after `/feed` to complete a feed's
-name; in a pipe, standard input drives the commands:
+Run subcast with no arguments and it opens the command shell. `/list` prints
+the feeds you saved, `/feed` opens one, `/add` keeps a feed, `/remove` forgets
+one, `/help` explains a command, and `/quit` leaves. Each command is the options
+it means, so `/feed c4` is `subcast --feed c4 --pick --subs`. Press TAB after
+`/feed` to complete a feed's name. Standard input drives the same commands from a pipe:
 
 ```bash
 printf '/list\n/feed c4\n/quit\n' | subcast
@@ -66,7 +50,19 @@ subcast> /remove c4
 
 `/add` takes the alias and the URL the feed is read from, with the same rules as
 `subcast <url> --add-feed --name <alias>`: a name that already means another URL
-is refused rather than quietly pointed elsewhere.
+is refused rather than quietly pointed elsewhere. Run `/list` to see a feed you
+added in the same session.
+
+A feed's episode list is key-driven on a terminal: arrows or `j`/`k` move, Enter
+plays the highlighted episode, Space picks entries for playback, `d` marks an
+entry for the cache with its subtitles, `r` refreshes the listing, and `q`
+returns to the prompt. When playback ends, the same feed's episode list comes
+back.
+
+Ctrl-C steps back one level: while an episode plays it stops playback and
+returns to the same feed's episodes list; at that list it returns to the prompt
+and prints the saved feeds. A signal that asks the run to end - `SIGTERM`,
+`SIGHUP` - ends it too.
 
 A bare `subcast` used to play the newest Morning Ireland. A script that wants
 that asks for it: `subcast --no-pick` plays that feed's newest entry, and adding

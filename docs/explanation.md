@@ -433,13 +433,13 @@ so the listings, the picker, the captions and the player are the ones that were
 already there, and a command cannot drift away from them
 (`shell.feed_arguments`).
 
-On a terminal the browser adds a modern screen on top of that same surface:
-`ui.feed_menu` draws the saved feeds with Rich and key navigation, and
-`picker.choose_keys` draws a feed's episodes with the same vocabulary. The
-screens are only used when input and output are terminals; a pipe, redirected
-input or an injected reader keeps the append-only line shell and typed
-selection, which is what scripts and tests drive (`ui.Keys`,
-`picker.choose`).
+The shell is always the append-only line prompt, on a terminal and in a pipe
+alike: the help, the commands and their output stay in one scrollback, and the
+feed list is the output of `/list` rather than a screen of its own. Only the
+episode picker uses a full-screen Rich view, and only when input and output are
+terminals; a pipe, redirected input or an injected reader keeps typed
+selection (`ui.Keys`, `picker.choose_keys`, `picker.choose`). A long episode
+list scrolls with the highlight so the selected entry stays on screen.
 
 TAB completes the name `/feed` is given, and what it completes from is the
 feeds file, read when TAB is pressed rather than kept beside it. A list held in
@@ -458,11 +458,11 @@ Nothing a command does ends the shell.
 Playback keeps the same feed's episodes list open, whether the episode ends
 or Ctrl-C stops it: the player terminates mpv and clears the caption block on
 the way out, and the list comes back so another episode can be chosen without
-reopening the feed. Ctrl-C at that list returns to the saved feed list, and a
-run outside a listing still stops at Ctrl-C. A `SIGTERM` is the process being
-told to go away, so it arrives as its own exception (`cli.Stopped`) and is not
-caught: a shell that is told to leave leaves. The one thing Ctrl-C cannot be,
-in a shell, is an exit; `/quit` and Ctrl-D are.
+reopening the feed. Ctrl-C at that list returns to the prompt and prints the
+saved feeds, and a run outside a listing still stops at Ctrl-C. A `SIGTERM` is
+the process being told to go away, so it arrives as its own exception
+(`cli.Stopped`) and is not caught: a shell that is told to leave leaves. The
+one thing Ctrl-C cannot be, in a shell, is an exit; `/quit` and Ctrl-D are.
 
 Every argument on the command line is still a run. A bare `subcast` used to
 play the newest Morning Ireland, and that is what `/feed` opens now; a script
@@ -473,9 +473,9 @@ shell is what a request for nothing looks like.
 
 - The domain language lives in `GLOSSARY.md`; architecture decisions that are
   hard to reverse live in `docs/adr/`. Update them when the model changes.
-- `ui.py` owns terminal keys, Rich screens and the feed list. `picker.py` and
-  `shell.py` use its interface rather than each growing a second key reader or
-  alternate screen.
+- `ui.py` owns terminal keys and the Rich episode screen. `picker.py` uses its
+  interface rather than growing a second key reader or alternate screen, and
+  `shell.py` is a line shell.
 - Sources are added on the source object, not beside it: the pipeline looks the
   capabilities up with `getattr`, and a module-level function is silently
   ignored. Publish each one as a method and test that the pipeline reaches it.
