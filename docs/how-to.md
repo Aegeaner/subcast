@@ -27,7 +27,7 @@ shell, `?` to show help, `r` to reload the feeds file, and `q` to quit.
 A feed's episode list is also key-driven: arrows or `j`/`k` move, Enter plays the
 highlighted episode, Space picks entries for playback, `d` marks an entry for
 the cache with its subtitles, `r` refreshes the listing, and `q` returns to the
-feed list.
+feed list. When playback ends, the same feed's episode list comes back.
 
 Ctrl-C steps back one level: while an episode plays it stops playback and
 returns to the same feed's episodes list; at that list it returns to the feed

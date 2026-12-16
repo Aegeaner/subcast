@@ -1931,14 +1931,15 @@ def _run_once(
 
             interrupted = True
 
-        if not interrupted:
+        if not browsing_now:
+            if interrupted:
+                raise KeyboardInterrupt
+
             break
 
-        if not browsing_now:
-            raise KeyboardInterrupt
-
-        # Ctrl-C in the player goes back to this feed's episodes list;
-        # another Ctrl-C at the list is the caller's to take back.
+        # Playback finishing, or Ctrl-C stopping it, puts this feed's
+        # episodes list back up for another pick; Ctrl-C at that list is
+        # the caller's to take back.
         print(flush=True)
 
     # Whatever is still being kept says so before the run leaves: the

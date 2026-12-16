@@ -45,11 +45,11 @@ else on the line is completed. What a command does not do is
 end the shell: a URL that does not work, a feed that does not answer and an
 interrupted playback all report themselves and the prompt returns. A command
 that fails prints its `Error:` line and the shell reads the next command.
-Ctrl-C steps back one level: from an episode to the same feed's episodes list,
-and from that list to the feed list. `/quit`, Ctrl-D, `SIGTERM` and `SIGHUP`
-stop the shell. Every argument on the command line is a run, so
-`subcast --subs` plays the feed a run with no URL opens rather than opening the
-shell.
+Playback that reaches its end returns to the same feed's episode list, and
+Ctrl-C steps back one level: from an episode to that list, and from that list
+to the feed list. `/quit`, Ctrl-D, `SIGTERM` and `SIGHUP` stop the shell. Every
+argument on the command line is a run, so `subcast --subs` plays the feed a run
+with no URL opens rather than opening the shell.
 
 ## Options
 
@@ -162,7 +162,7 @@ Keys go to mpv, so any binding in your `mpv.conf` works.
 
 | Key | Effect |
 | --- | --- |
-| `q` | Quit. |
+| `q`, `Escape` | Stop playback gracefully and return to the same feed's episode list; a position mid-item is kept for resuming. |
 | `m` | Mute or unmute. The terminal block marks a muted stream with `[muted]`. |
 | `d` | Put the item being played into the cache, with its subtitles, without stopping the playback. The work goes into the run's queue and is done beside the playback, so the key does not wait for it: `Cached: <path>` and `Subtitles ready: <path>` are said as each half lands, and asking for the same item again says where it stands instead of queueing it twice. The binding is made over mpv's IPC as playback starts, so it works whether mpv's window or the terminal has the keyboard, and nothing of yours is written into an `input.conf`. It does nothing on a broadcast, which has no finished audio to keep. |
 | `d` in the shell | The same, and the command returns to the prompt while it goes: the item is kept in the background, and its lines are said over the prompt as they land. A command line with no shell waits for them, because the process is all that keeps them alive. |

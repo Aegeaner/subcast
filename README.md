@@ -100,6 +100,7 @@ Move with the arrow keys or `j`/`k`, press Enter to open a feed's episodes,
 Each feed opens its episode list. Move with the arrows or `j`/`k`; Enter plays
 the highlighted episode, Space picks several, `d` marks one for caching with
 its subtitles, `r` refreshes the listing, and `q` returns to the feed list.
+When playback ends, the same feed's episode list comes back for another pick.
 
 Ctrl-C steps back one level: while an episode plays it stops playback and
 returns to that feed's episodes list; at the list it returns to the feed list;

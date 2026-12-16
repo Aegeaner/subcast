@@ -81,6 +81,11 @@ CACHE_KEY = "d"
 
 CACHE_MESSAGE = "subcast-cache"
 
+# The browser's back key: mpv leaves Escape to fullscreen, so a player run
+# binds it to quit the way `q` does. The binding is made over IPC and lives
+# only for this run, leaving the user's own input configuration alone.
+BACK_KEY = "ESC"
+
 # How long a player's wait may run before it says what the cache work has
 # said: short enough that a line lands while it is worth reading, long enough
 # that waiting costs nothing.
@@ -422,6 +427,36 @@ def connect(
         time.sleep(0.05)
 
     return None
+
+
+def bind_back(client: Ipc) -> None:
+    """
+    Make Escape stop playback the way `q` does.
+
+    In the lists `q`, Escape and Ctrl-C all step back one screen, so the
+    player binds Escape to the same quit action instead of leaving it to
+    mpv's fullscreen binding.
+    """
+
+    problem: str | None = "mpv is starting"
+
+    for attempt in range(ATTACH_TRIES):
+        problem = client.command(
+            "keybind",
+            BACK_KEY,
+            "quit",
+        )
+
+        if problem is None:
+            return
+
+        if attempt + 1 < ATTACH_TRIES:
+            time.sleep(ATTACH_PAUSE)
+
+    print(
+        f"    mpv would not bind {BACK_KEY} to stop playback ({problem}).",
+        flush=True,
+    )
 
 
 def socket_directory() -> Path:
@@ -815,11 +850,15 @@ def follow(
     if client is None:
         return process.wait()
 
+    bind_back(client)
+
     key = CacheKey(client, cache)
 
     waiting = subtitles is not None
 
     view: LiveView | None = None
+
+    last: tuple[float, float | None, bool] | None = None
 
     try:
         while process.poll() is None:
@@ -827,11 +866,13 @@ def follow(
                 seconds = client.get("time-pos")
 
                 if seconds is not None:
-                    positions.update(
+                    last = (
                         float(seconds),
                         client.get("duration"),
                         bool(client.get("eof-reached")),
                     )
+
+                    positions.update(*last)
 
             if view is not None:
                 view.pass_over()
@@ -862,6 +903,9 @@ def follow(
         return process.returncode
 
     finally:
+        if positions is not None and last is not None:
+            positions.update(*last)
+
         client.close()
 
 

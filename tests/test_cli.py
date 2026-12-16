@@ -941,11 +941,19 @@ def test_a_marked_entry_is_kept_beside_what_plays(
         "menu_entries",
         lambda source, url, args: ([first, second], None),
     )
-    monkeypatch.setattr(
-        cli.picker,
-        "choose",
-        lambda items, again: [(first, False), (second, True)],
-    )
+    answered = False
+
+    def choose(items, again):
+        nonlocal answered
+
+        if answered:
+            return []
+
+        answered = True
+
+        return [(first, False), (second, True)]
+
+    monkeypatch.setattr(cli.picker, "choose", choose)
     monkeypatch.setattr(
         cli,
         "resolve_item",
@@ -1131,9 +1139,18 @@ def test_ctrl_c_during_playback_returns_to_the_episode_list(
         lambda source, url, args: ([first, second], None),
     )
 
+    calls = 0
+
     def choose(items, again):
+        nonlocal calls
+
+        if calls >= 2:
+            return []
+
         shown.append([item.key for item in items])
-        return [(first, False) if len(shown) == 1 else (second, False)]
+        calls += 1
+
+        return [(first, False) if calls == 1 else (second, False)]
 
     monkeypatch.setattr(cli.picker, "choose", choose)
     monkeypatch.setattr(cli, "resolve_item", lambda source, item: item)
@@ -1148,6 +1165,66 @@ def test_ctrl_c_during_playback_returns_to_the_episode_list(
                 raise KeyboardInterrupt
             return interrupt
         return 0
+
+    monkeypatch.setattr(cli, "play_item", play)
+
+    assert cli.run_once(cli.parse_args(["--feed", "rhs"])) == 0
+    assert shown == [["one", "two"], ["one", "two"]]
+    assert played == ["one", "two"]
+
+
+@pytest.mark.parametrize("status", [0, 2])
+def test_a_video_that_ends_or_fails_returns_to_its_feeds_episode_list(
+    status,
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    Playing a video to its end, or having mpv fail to load it, reopens the
+    same feed's episode list, so another video can be picked without
+    navigating back from the feed list.
+    """
+
+    in_config_dir(monkeypatch, tmp_path)
+    in_cache(monkeypatch, tmp_path)
+
+    first = replace(media(), key="one", title="The first")
+    second = replace(media(), key="two", title="The second")
+    shown: list[list[str]] = []
+    played: list[str] = []
+
+    monkeypatch.setattr(
+        cli,
+        "resolve_target",
+        lambda args: cli.Target(Source(), "rhs", "rhs"),
+    )
+    monkeypatch.setattr(
+        cli,
+        "menu_entries",
+        lambda source, url, args: ([first, second], None),
+    )
+    calls = 0
+
+    def choose(items, again):
+        nonlocal calls
+
+        if calls >= 2:
+            return []
+
+        shown.append([item.key for item in items])
+        calls += 1
+
+        return [(first, False) if calls == 1 else (second, False)]
+
+    monkeypatch.setattr(cli.picker, "choose", choose)
+    monkeypatch.setattr(cli, "resolve_item", lambda source, item: item)
+    monkeypatch.setattr(cli, "wants_subtitles", lambda item, args: False)
+    monkeypatch.setattr(cli, "saved_positions", lambda item, args: None)
+    monkeypatch.setattr(cli, "chapters_for", lambda item: None)
+
+    def play(source, item, media_item, args, subtitles, caching=None):
+        played.append(item.key)
+        return status
 
     monkeypatch.setattr(cli, "play_item", play)
 

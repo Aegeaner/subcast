@@ -4,7 +4,80 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from subcast import captionbar, ytdlp
+from subcast import captionbar, player, ytdlp
+from subcast.subtitles import PendingSubtitles, Prepared
+
+
+def test_the_caption_block_saves_a_position_quit_before_the_save_interval(
+    monkeypatch,
+    tmp_path,
+):
+    """
+    A short item or a quit mid-item still resumes where it stopped: the
+    loop's last reading is written on the way out, not only every few
+    seconds.
+    """
+
+    class Process:
+        looks = 0
+        returncode = 0
+
+        def poll(self):
+            self.looks += 1
+
+            return None if self.looks == 1 else 0
+
+        def wait(self):
+            return 0
+
+        def terminate(self):
+            pass
+
+    class Client:
+        commands: list[tuple[str, ...]] = []
+
+        def get(self, name):
+            return {
+                "time-pos": 2.0,
+                "duration": 100.0,
+                "eof-reached": False,
+                "mute": False,
+            }.get(name)
+
+        def command(self, *command):
+            self.commands.append(command)
+
+            return None
+
+        def close(self):
+            pass
+
+    client = Client()
+
+    monkeypatch.setattr(captionbar, "connect", lambda path: client)
+    monkeypatch.setattr(captionbar, "terminal_size", lambda: (80, 24))
+    monkeypatch.setattr(captionbar, "draw", lambda *args, **kwargs: "")
+    monkeypatch.setattr(player.time, "sleep", lambda seconds: None)
+
+    positions = player.Positions(tmp_path / "abc123")
+
+    captionbar._follow(
+        Process(),
+        tmp_path / "mpv.sock",
+        PendingSubtitles.finished(
+            Prepared(
+                srt_path=Path("/tmp/example.srt"),
+                chapters_path=None,
+                cues=[],
+                segments=[],
+            )
+        ),
+        1,
+        positions=positions,
+    )
+
+    assert player.Positions(tmp_path / "abc123").start == 2.0
+    assert ("keybind", player.BACK_KEY, "quit") in client.commands
 
 
 def test_the_terminal_caption_player_hands_mpv_the_runs_cookies(

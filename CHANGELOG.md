@@ -156,6 +156,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An episode that ends returns to its feed's episode list.** Finishing a
+  video or audio item while browsing no longer drops back to the saved feed
+  list; the same feed's episodes list opens again for another pick until `q`
+  or Ctrl-C leaves it. Playing `q` or `Escape` stops the player the same way,
+  a failed load returns to the list too, and a position stopped mid-item is
+  written on the way out instead of waiting for the save interval.
+  (`cli._run_once`, `player.bind_back`, `captionbar._follow`)
+
 - **A listing that lands behind the menu leaves only the list it found on
   screen.** The menu redraws itself by walking the cursor up over the rows it
   wrote and clearing from there, and it counted the entries and the question but

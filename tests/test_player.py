@@ -351,11 +351,42 @@ def test_the_cache_key_is_bound_and_a_press_caches(monkeypatch):
     assert client.commands == [
         (
             "keybind",
+            player.BACK_KEY,
+            "quit",
+        ),
+        (
+            "keybind",
             player.CACHE_KEY,
             f"script-message {player.CACHE_MESSAGE}",
         ),
     ]
     assert pressed == [1]
+
+
+def test_the_player_binds_escape_to_stop_playback(monkeypatch):
+    """
+    `q` is mpv's own quit key, while Escape is left to fullscreen; binding
+    it over IPC makes the player use the same back key as the lists.
+    """
+
+    client = Mpv()
+    monkeypatch.setattr(player, "connect", lambda path: client)
+    monkeypatch.setattr(player.time, "sleep", lambda seconds: None)
+
+    status = player.follow(
+        Running(),
+        Path("/tmp/mpv.sock"),
+        None,
+    )
+
+    assert status == 0
+    assert client.commands == [
+        (
+            "keybind",
+            player.BACK_KEY,
+            "quit",
+        ),
+    ]
 
 
 def test_a_message_that_is_not_the_key_asks_for_nothing(monkeypatch):

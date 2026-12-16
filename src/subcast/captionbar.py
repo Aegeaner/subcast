@@ -27,6 +27,7 @@ from .player import (
     CacheKey,
     CacheWork,
     Positions,
+    bind_back,
     connect,
     mpv_path,
     retry_load_error,
@@ -734,11 +735,14 @@ def _follow(
 
         return process.wait()
 
+    bind_back(client)
+
     key = CacheKey(client, cache)
 
     drawn = ""
     geometry: tuple[int, int, int] | None = None
     saved = 0.0
+    last: tuple[float, float | None, bool] | None = None
 
     try:
         while process.poll() is None:
@@ -786,15 +790,20 @@ def _follow(
                     drawn = ""
 
             # The block already knows where playback is, so remembering it
-            # for the next run costs one write every few seconds.
-            if positions is not None and seconds - saved >= SAVE_SECONDS:
-                saved = seconds
-
-                positions.update(
+            # for the next run costs one write every few seconds; what the
+            # loop last saw is written once more on the way out so a short
+            # item or a quit mid-item still resumes where it stopped.
+            if positions is not None:
+                last = (
                     seconds,
                     duration,
                     bool(client.get("eof-reached")),
                 )
+
+                if seconds - saved >= SAVE_SECONDS:
+                    saved = seconds
+
+                    positions.update(*last)
 
             columns, lines = terminal_size()
 
@@ -864,6 +873,9 @@ def _follow(
         return 130
 
     finally:
+        if positions is not None and last is not None:
+            positions.update(*last)
+
         # Hand the bottom rows back, and remember where the shell left
         # the cursor.
         final_columns, final_lines = terminal_size()

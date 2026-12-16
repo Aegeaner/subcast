@@ -455,15 +455,14 @@ one command that did not work - a URL nothing reads, a feed that does not
 answer, a parse the options refuse - and the prompt comes back for the next one.
 Nothing a command does ends the shell.
 
-Ctrl-C is where that shows. In a session, Ctrl-C means "stop what you are
-doing", one level at a time. In an episode it stops playback - the player
-terminates mpv and clears the caption block on the way out - and returns to
-the same feed's episodes list, so another episode can be chosen without
-reopening the feed. At that list it leaves the feed and shows the saved feed
-list again. Outside a listing it still stops the run. A `SIGTERM` is the
-process being told to go away, so it arrives as its own exception
-(`cli.Stopped`) and is not caught: a shell that is told to leave leaves. The
-one thing Ctrl-C cannot be, in a shell, is an exit; `/quit` and Ctrl-D are.
+Playback keeps the same feed's episodes list open, whether the episode ends
+or Ctrl-C stops it: the player terminates mpv and clears the caption block on
+the way out, and the list comes back so another episode can be chosen without
+reopening the feed. Ctrl-C at that list returns to the saved feed list, and a
+run outside a listing still stops at Ctrl-C. A `SIGTERM` is the process being
+told to go away, so it arrives as its own exception (`cli.Stopped`) and is not
+caught: a shell that is told to leave leaves. The one thing Ctrl-C cannot be,
+in a shell, is an exit; `/quit` and Ctrl-D are.
 
 Every argument on the command line is still a run. A bare `subcast` used to
 play the newest Morning Ireland, and that is what `/feed` opens now; a script
