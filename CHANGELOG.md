@@ -178,6 +178,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Podcast feeds are fetched as a feed reader rather than as a browser.** A
+  publisher can refuse a browser `User-Agent` on its feed while serving a
+  reader that names itself, which made a feed such as The Guardian's answer
+  `403`. Feed fetches now identify subcast as a feed reader, while show pages
+  keep the browser identity some sites require. (`sources.fetch_feed`,
+  `sources.FEED_USER_AGENT`)
+
 - **An episode that ends returns to its feed's episode list.** Finishing a
   video or audio item while browsing no longer drops back to the saved feed
   list; the same feed's episodes list opens again for another pick until `q`

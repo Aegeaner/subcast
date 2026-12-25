@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from subcast import cli
+from subcast import cli, sources
 from subcast.sources import podcast
 from subcast.sources.podcast import (
     SOURCE,
@@ -124,10 +124,42 @@ def test_a_length_a_feed_states_is_read(
     assert duration_seconds(stated) == expected
 
 
+def test_a_feed_is_fetched_as_a_feed_reader():
+    """
+    A publisher can refuse a browser identity on its feed while serving a
+    feed reader, so feeds say what they are rather than claiming to be a
+    browser.
+    """
+
+    class Response:
+        text = "<rss/>"
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        options = None
+
+        def get(self, url, **options):
+            self.options = options
+            return Response()
+
+    session = Session()
+
+    assert (
+        sources.fetch_feed("https://example.test/show.rss", session=session) == "<rss/>"
+    )
+
+    agent = session.options["headers"]["User-Agent"]
+
+    assert agent == sources.FEED_USER_AGENT
+    assert agent != sources.USER_AGENT
+
+
 def test_a_feed_names_itself(monkeypatch):
     monkeypatch.setattr(
         podcast,
-        "fetch_text",
+        "fetch_feed",
         lambda url, session=None: feed_text(),
     )
 
@@ -143,7 +175,7 @@ def test_a_listing_reads_the_feed_it_was_pointed_at(monkeypatch):
 
     monkeypatch.setattr(
         podcast,
-        "fetch_text",
+        "fetch_feed",
         fetch,
     )
 
@@ -161,7 +193,7 @@ def test_a_feed_item_is_played_from_the_audio_the_feed_states(monkeypatch):
 
     monkeypatch.setattr(
         podcast,
-        "fetch_text",
+        "fetch_feed",
         lambda url, session=None: feed_text(),
     )
 

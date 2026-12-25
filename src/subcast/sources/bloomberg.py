@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from . import fetch_text
+from . import fetch_feed, fetch_text
 from .podcast import FeedSource, feed_link
 
 NAME = "bloomberg"
@@ -113,7 +113,7 @@ class Bloomberg(FeedSource):
         limit: int | None,
     ) -> str:
 
-        return fetch_text(
+        return fetch_feed(
             sized(
                 self.feed_url(url),
                 limit,

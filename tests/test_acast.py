@@ -89,7 +89,7 @@ def patch(
     fetch = fake_fetch(pages)
 
     monkeypatch.setattr(acast, "fetch_text", fetch)
-    monkeypatch.setattr(podcast, "fetch_text", fetch)
+    monkeypatch.setattr(podcast, "fetch_feed", fetch)
 
 
 def test_a_publishers_page_is_read_as_the_feed_its_episodes_play_from(

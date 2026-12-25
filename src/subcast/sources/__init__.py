@@ -14,6 +14,8 @@ from typing import Protocol
 
 import requests
 
+from .. import __version__
+
 # What a source says it is when it fetches a page. The sites subcast
 # reads serve a browser, and some refuse anything else outright, so this
 # is one definition rather than a per-site decision.
@@ -23,15 +25,22 @@ USER_AGENT = (
     "Chrome/139.0 Safari/537.36"
 )
 
+# What a source says it is when it fetches a feed. A feed is addressed to
+# a feed reader rather than a browser, and a publisher that refuses a
+# browser identity on its feed refuses an unknown one claiming to be a
+# browser too: naming subcast is both honest and expected.
+FEED_USER_AGENT = f"Subcast/{__version__} (podcast feed reader)"
+
 FETCH_TIMEOUT = 30.0
 
 
-def fetch_text(
+def _get_text(
     url: str,
-    session: requests.Session | None = None,
+    session: requests.Session | None,
+    headers: dict[str, str],
 ) -> str:
     """
-    The body of a page or feed a source reads.
+    The body of a URL, with `headers` on the request.
 
     A refusal is raised as it comes: the caller's message says what it
     was reading, and the status code is the most useful thing to add to
@@ -43,10 +52,7 @@ def fetch_text(
 
     response = session.get(
         url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept-Language": "en;q=0.9",
-        },
+        headers=headers,
         timeout=FETCH_TIMEOUT,
         allow_redirects=True,
     )
@@ -54,6 +60,42 @@ def fetch_text(
     response.raise_for_status()
 
     return response.text
+
+
+def fetch_text(
+    url: str,
+    session: requests.Session | None = None,
+) -> str:
+    """
+    The body of a page a source reads.
+    """
+
+    return _get_text(
+        url,
+        session,
+        {
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en;q=0.9",
+        },
+    )
+
+
+def fetch_feed(
+    url: str,
+    session: requests.Session | None = None,
+) -> str:
+    """
+    The body of an RSS feed a source reads.
+    """
+
+    return _get_text(
+        url,
+        session,
+        {
+            "User-Agent": FEED_USER_AGENT,
+            "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
+        },
+    )
 
 
 @dataclass(frozen=True)

@@ -78,7 +78,8 @@ def patch(
     fetch = fake_fetch(pages)
 
     monkeypatch.setattr(apple, "fetch_text", fetch)
-    monkeypatch.setattr(podcast, "fetch_text", fetch)
+    monkeypatch.setattr(apple, "fetch_feed", fetch)
+    monkeypatch.setattr(podcast, "fetch_feed", fetch)
 
 
 def test_a_show_page_is_read_as_the_feed_it_names(monkeypatch):
@@ -127,6 +128,7 @@ def test_a_listing_reads_the_page_and_then_the_feed_it_named(monkeypatch):
         return feed_text()
 
     monkeypatch.setattr(apple, "fetch_text", fetch)
+    monkeypatch.setattr(apple, "fetch_feed", fetch)
 
     SOURCE.episodes(SHOW)
 

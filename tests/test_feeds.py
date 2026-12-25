@@ -251,7 +251,7 @@ def test_a_podcast_feed_is_saved_under_its_own_name(
 
     monkeypatch.setattr(
         podcast,
-        "fetch_text",
+        "fetch_feed",
         lambda url, session=None: FEED.read_text(encoding="utf-8"),
     )
 

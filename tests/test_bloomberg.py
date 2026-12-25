@@ -62,16 +62,15 @@ def test_a_series_page_is_read_as_the_show_it_is_published_as(
     what the two have in common.
     """
 
-    monkeypatch.setattr(
-        bloomberg,
-        "fetch_text",
-        fake_fetch(
-            {
-                SHOW: show_page(),
-                FEED: feed_text(),
-            }
-        ),
+    fetch = fake_fetch(
+        {
+            SHOW: show_page(),
+            FEED: feed_text(),
+        }
     )
+
+    monkeypatch.setattr(bloomberg, "fetch_text", fetch)
+    monkeypatch.setattr(bloomberg, "fetch_feed", fetch)
 
     items = SOURCE.episodes(SERIES)
 
@@ -107,6 +106,7 @@ def test_a_shallow_listing_asks_the_feed_for_no_more_than_it_plays(
         return feed_text()
 
     monkeypatch.setattr(bloomberg, "fetch_text", fetch)
+    monkeypatch.setattr(bloomberg, "fetch_feed", fetch)
 
     SOURCE.episodes(SERIES, limit=2)
 
@@ -127,21 +127,30 @@ def test_a_show_names_a_feed_after_itself(monkeypatch):
             }
         ),
     )
+    monkeypatch.setattr(
+        bloomberg,
+        "fetch_feed",
+        fake_fetch(
+            {
+                SHOW: show_page(),
+                FEED: feed_text(),
+            }
+        ),
+    )
 
     assert SOURCE.listing_title(SERIES) == "Example Podcast"
 
 
 def test_a_feed_item_is_played_from_the_audio_the_feed_states(monkeypatch):
-    monkeypatch.setattr(
-        bloomberg,
-        "fetch_text",
-        fake_fetch(
-            {
-                SHOW: show_page(),
-                f"{FEED}?pageSize=1": feed_text(),
-            }
-        ),
+    fetch = fake_fetch(
+        {
+            SHOW: show_page(),
+            f"{FEED}?pageSize=1": feed_text(),
+        }
     )
+
+    monkeypatch.setattr(bloomberg, "fetch_text", fetch)
+    monkeypatch.setattr(bloomberg, "fetch_feed", fetch)
 
     item = SOURCE.episodes(SERIES, limit=1)[0]
 

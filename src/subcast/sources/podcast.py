@@ -23,7 +23,7 @@ from html import unescape
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from . import Media, fetch_text
+from . import Media, fetch_feed
 
 NAME = "podcast"
 
@@ -329,7 +329,7 @@ class FeedSource:
         The feed's own text, asked for as much of it as this run needs.
         """
 
-        return fetch_text(self.feed_url(url))
+        return fetch_feed(self.feed_url(url))
 
     def reading(
         self,

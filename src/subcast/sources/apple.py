@@ -19,7 +19,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import Media, fetch_text
+from . import Media, fetch_feed, fetch_text
 from .podcast import FeedSource
 
 NAME = "apple"
@@ -229,7 +229,7 @@ class Apple(FeedSource):
 
         feed, guid = self.page(url)
 
-        _title, items = self.reading(fetch_text(feed))
+        _title, items = self.reading(fetch_feed(feed))
 
         if not guid:
             return items[:limit] if limit else items
