@@ -24,16 +24,10 @@ from playwright.sync_api import (
 
 from ..media import sanitize_filename
 from ..segments import clip_clock_seconds
-from . import Media, Segment
-
-USER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/139.0 Safari/537.36"
-)
+from . import BROWSER_AGENT, Media, Segment
 
 HEADERS = {
-    "User-Agent": USER_AGENT,
+    "User-Agent": BROWSER_AGENT,
     "Accept-Language": "en-IE,en;q=0.9",
 }
 
@@ -545,7 +539,7 @@ def resolve_audio(
             ) from exc
 
         context = browser.new_context(
-            user_agent=USER_AGENT,
+            user_agent=BROWSER_AGENT,
             locale="en-IE",
             extra_http_headers={
                 "Accept-Language": "en-IE,en;q=0.9",

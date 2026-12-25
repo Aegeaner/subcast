@@ -707,6 +707,36 @@ def test_the_player_is_given_a_key_that_caches_the_item(
     assert callable(asked[1].notes)
 
 
+def test_two_sources_with_the_same_key_are_two_cache_jobs(monkeypatch):
+    """
+    Cache files are per source, so two items that happen to share a key are
+    two jobs rather than one being told it is already being cached.
+    """
+
+    runs: list[tuple[str, str]] = []
+
+    monkeypatch.setattr(
+        cli,
+        "cache_item",
+        lambda chosen, args: runs.append((chosen.source, chosen.key)),
+    )
+
+    caching = cli.Caching()
+
+    cli.cache_ask(caching, media(), args())
+    cli.cache_ask(
+        caching,
+        replace(media(), source="rte"),
+        args(),
+    )
+
+    assert caching.wait(5)
+
+    caching.take_notes()
+
+    assert runs == [("youtube", "abc"), ("rte", "abc")]
+
+
 def test_the_cache_key_queues_the_item_and_says_what_became_of_it(
     monkeypatch,
     capsys,

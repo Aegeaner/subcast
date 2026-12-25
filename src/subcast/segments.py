@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from . import storage
+
 # A published clock time ("8am News Bulletin") is a slot in the
 # programme's own schedule, which the source reads off the programme's
 # page and hands over as `Media.clock_start`: a clip is placed at the time
@@ -288,9 +290,8 @@ def save_segments(
     transcript was aligned to, instead of transcribing the episode again.
     """
 
-    temp_path = path.with_name(path.name + ".part")
-
-    temp_path.write_text(
+    return storage.write_text(
+        path,
         json.dumps(
             [
                 {
@@ -304,12 +305,7 @@ def save_segments(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
-
-    temp_path.replace(path)
-
-    return path
 
 
 def closest_keyword_cue(

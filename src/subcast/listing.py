@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import config
+from . import config, storage
 from .sources import Captions, Media
 
 # Kept longer than this and it is only a starting point: the refresh
@@ -209,12 +209,8 @@ def save(
 
     target = path(source, url)
 
-    target.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    target.write_text(
+    storage.write_text(
+        target,
         json.dumps(
             {
                 "url": url,
@@ -245,5 +241,4 @@ def save(
             indent=1,
         )
         + "\n",
-        encoding="utf-8",
     )

@@ -17,11 +17,10 @@ has to get right: it steps back one level - from playback to the episode
 list, from that list to the prompt and the saved feeds - and a run told to end
 by a signal is not caught here: that is the shell being told to go away.
 
-An item a command asked to keep outlives the command: the prompt comes back
-while it is downloaded and heard, and the shell is what says the lines the
-work has to say - over the prompt, and again when a command has been read
-(`Keeper`). Leaving the shell is the one moment it waits for that work
-(`leave`), because the thread goes with the process.
+An item still being kept when a command ends outlives the command: the shell is
+what says the lines the work has to say - over the prompt, and again when a
+command has been read (`Keeper`). Leaving the shell is the one moment it waits
+for that work (`leave`), because the thread goes with the process.
 """
 
 from __future__ import annotations

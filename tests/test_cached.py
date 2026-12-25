@@ -254,6 +254,18 @@ def test_a_kept_listing_names_a_cache_that_predates_metadata(
     assert found[0].duration == 120.0
 
 
+def test_an_item_whose_transcript_cannot_be_read_is_not_offered(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    cues = episode(cache, "podcast", "broken", "Episode One")
+    cues.write_text("{not json", encoding="utf-8")
+
+    assert [entry.key for entry in cached.entries()] == []
+
+
 def test_a_cached_entry_plays_as_audio_under_the_same_key(
     monkeypatch,
     tmp_path: Path,

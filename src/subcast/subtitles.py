@@ -15,7 +15,7 @@ import requests
 from . import config, meta
 from .background import Background, say
 from .chapters import write_chapters_file
-from .media import fetch_range, find_cached_audio, media_duration
+from .media import BROWSER_AGENT, fetch_range, find_cached_audio, media_duration
 from .segments import (
     place,
     save_segments,
@@ -23,7 +23,7 @@ from .segments import (
 )
 from .sources import Captions
 from .srt import (
-    load_cues,
+    read_cues,
     save_cues,
     split_cues,
     split_heard,
@@ -495,11 +495,7 @@ def _download_caption_text(
         url,
         timeout=30,
         headers={
-            "User-Agent": (
-                "Mozilla/5.0 (X11; Linux x86_64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/139.0 Safari/537.36"
-            ),
+            "User-Agent": BROWSER_AGENT,
         },
     )
 
@@ -515,23 +511,25 @@ def cache_stem(
     Where an item's cached transcript, segments and subtitles live.
     """
 
-    return config.cache_dir(media.source) / media.key
+    return config.cache_dir(media.source) / config.cache_key(media.key)
 
 
 def has_transcript(
     media,
 ) -> bool:
     """
-    Whether the transcript is already cached.
+    Whether a usable transcript is already cached.
 
     The transcript alone: the segments, the subtitles and the chapters are
     rendered from it on every run, so their files say nothing about
-    whether the expensive part has been done.
+    whether the expensive part has been done. A file that cannot be read as
+    cues is not a transcript - treating it as one would skip the hearing and
+    render nothing, so it is treated as missing and made again.
     """
 
     stem = cache_stem(media)
 
-    return stem.with_suffix(".cues.json").is_file()
+    return read_cues(stem.with_suffix(".cues.json")) is not None
 
 
 def fetch_captions(
@@ -667,10 +665,12 @@ def prepare(
 
     cues_path = stem.with_suffix(".cues.json")
 
-    if has_transcript(media):
+    cached = read_cues(cues_path)
+
+    if cached is not None:
         say(f"    Reusing transcript: {cues_path}")
 
-        cues = load_cues(cues_path)
+        cues = cached
 
     else:
         published = list(media.captions)
@@ -907,20 +907,31 @@ class HeardFile(GrowingCaptions):
         Set the hearing going. Starting twice does nothing.
         """
 
-        if self._thread is not None:
-            return
+        with self._lock:
+            if self._thread is not None:
+                return
 
-        self.srt_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+            self.srt_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
 
-        self._thread = threading.Thread(
-            target=self._work,
-            daemon=True,
-        )
+            thread = threading.Thread(
+                target=self._work,
+                daemon=True,
+                name="subcast-hearing",
+            )
 
-        self._thread.start()
+            self._thread = thread
+
+        try:
+            thread.start()
+
+        except BaseException:
+            with self._lock:
+                self._thread = None
+
+            raise
 
     def cues(self) -> list[tuple[float, float, str]]:
         """
@@ -1008,9 +1019,17 @@ class HeardFile(GrowingCaptions):
         try:
             self._hear()
 
-        except Exception as exc:  # noqa: BLE001 - reported as a line
+        except BaseException as exc:  # noqa: BLE001 - reported as a line
             with self._lock:
                 self._failure = str(exc)
+
+        finally:
+            self._discard()
+
+    def _discard(self) -> None:
+        """
+        Remove whatever a hearing that did not finish left behind.
+        """
 
     def _stretches(self) -> Iterator[tuple[Path, float, float]]:
         """
@@ -1030,6 +1049,9 @@ class HeardFile(GrowingCaptions):
             self._model_name,
             self._device,
         )
+
+        if self._stopping.is_set():
+            return
 
         said: list[tuple[float, float, str]] = []
 
@@ -1259,6 +1281,7 @@ class StreamedWhilePlaying(HeardFile):
         self._fetched = 0
         self._rate = 0.0
         self._spans: Path | None = None
+        self._extension = ranged.extension
 
     def stop(self) -> None:
         """
@@ -1266,22 +1289,38 @@ class StreamedWhilePlaying(HeardFile):
 
         The bytes of a fetch that never finished are not a copy of the item
         and are dropped with the spans: the transcript is not cached either,
-        so a later run hears the item again.
+        so a later run hears the item again. A worker that outlasts the join
+        cleans up after itself instead, rather than having its files removed
+        underneath it.
         """
 
         super().stop()
 
+        if self._thread is None or not self._thread.is_alive():
+            self._discard()
+
+    def _discard(self) -> None:
+        """
+        Drop the unfinished copy and the temporary span files.
+
+        Runs in the worker's own thread when the hearing ends by failing or
+        stopping, and from `stop` only once that thread has finished, so a
+        live writer is never racing an unlink of the file it is writing.
+        """
+
         with self._lock:
             complete = self._complete
+            spans = self._spans
+            self._spans = None
+
+        if spans is not None:
+            shutil.rmtree(
+                spans,
+                ignore_errors=True,
+            )
 
         if not complete:
             self._audio.unlink(missing_ok=True)
-
-        if self._spans is not None:
-            shutil.rmtree(
-                self._spans,
-                ignore_errors=True,
-            )
 
     def _stretches(self) -> Iterator[tuple[Path, float, float]]:
         """
@@ -1330,7 +1369,18 @@ class StreamedWhilePlaying(HeardFile):
                 last,
             )
 
-            span = spans / f"{number:05d}.mp3"
+            if self._stopping.is_set():
+                return
+
+            expected = last - first + 1
+
+            if len(body) != expected:
+                raise RuntimeError(
+                    f"the stream returned {len(body)} of {expected} bytes "
+                    f"for bytes {first}-{last}"
+                )
+
+            span = spans / f"{number:05d}{self._extension}"
 
             span.write_bytes(body)
 

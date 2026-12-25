@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import storage
+
 
 def escape_ffmetadata(
     text: str,
@@ -48,13 +50,7 @@ def write_chapters_file(
             ]
         )
 
-    temp_path = path.with_name(path.name + ".part")
-
-    temp_path.write_text(
+    return storage.write_text(
+        path,
         "\n".join(lines) + "\n",
-        encoding="utf-8",
     )
-
-    temp_path.replace(path)
-
-    return path

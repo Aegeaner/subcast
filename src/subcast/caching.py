@@ -1,9 +1,9 @@
 """Keeping items, and their subtitles, while the run goes on.
 
 A `d` - a marked entry in a listing, or the key pressed while an item plays -
-is a download and a hearing: minutes of work, none of which the run waits for.
-What is asked for goes into one queue, and a thread of its own works through
-it while the run plays.
+is a download and a hearing: minutes of work that goes into one queue, worked
+through by a thread of its own. Asking never waits; a run that wants the
+lines while it waits drains them itself (`cli.cache_notes`).
 
 **One at a time, because the hearing is where the model is.** A download is
 the quick part; a hearing loads a Whisper model of its own (`subtitles.
@@ -32,6 +32,7 @@ after playback ended is still said.
 from __future__ import annotations
 
 import threading
+from collections import deque
 from collections.abc import Callable
 
 from .background import listening, say
@@ -53,6 +54,11 @@ FAILED = "    Caching failed: {reason}"
 # lines.
 Work = Callable[[], None]
 
+# What the queue remembers about one item between asks.
+_QUEUED = "queued"
+_RUNNING = "running"
+_CACHED = "cached"
+_FAILED = "failed"
 
 _SHARED: Caching | None = None
 _SHARED_LOCK = threading.Lock()
@@ -63,10 +69,10 @@ def shared() -> Caching:
     The queue this process keeps items in.
 
     A shell is one process with several commands in it, and a `d` in one of
-    them has to outlive the command: the user is back at the prompt while
-    the item is downloaded and heard. So the queue is the process's rather
-    than the run's - every command asks the same one, and whatever owns the
-    screen says its lines.
+    them can still be running when the command ends: the item is downloaded
+    and heard while another command is open. So the queue is the process's
+    rather than the run's - every command asks the same one, and whatever
+    owns the screen says its lines.
     """
 
     global _SHARED
@@ -92,7 +98,7 @@ class Caching:
 
         self._lock = threading.Lock()
         self._lines: list[str] = []
-        self._wanted: list[tuple[str, Work]] = []
+        self._wanted: deque[tuple[str, Work]] = deque()
         self._asked: dict[str, str] = {}
         self._thread: threading.Thread | None = None
         self._done = threading.Event()
@@ -117,25 +123,45 @@ class Caching:
         with self._lock:
             state = self._asked.get(key)
 
-            if state is None or state == "failed":
+            if state is None or state == _FAILED:
                 self._wanted.append((key, work))
 
-                self._asked[key] = "queued"
+                self._asked[key] = _QUEUED
 
                 self._done.clear()
 
                 if self._thread is None:
-                    self._thread = threading.Thread(
+                    worker = threading.Thread(
                         target=self._work_through,
                         daemon=True,
+                        name="subcast-caching",
                     )
 
-                    self._thread.start()
+                    self._thread = worker
 
-                line = ASKED.format(title=title)
+                    try:
+                        worker.start()
+
+                    except BaseException as error:
+                        # A worker that could not start must not leave this
+                        # item looking as though it were on its way.
+                        self._thread = None
+                        self._asked[key] = _FAILED
+                        self._wanted.popleft()
+
+                        if not self._wanted:
+                            self._done.set()
+
+                        line = FAILED.format(reason=error)
+
+                    else:
+                        line = ASKED.format(title=title)
+
+                else:
+                    line = ASKED.format(title=title)
 
             else:
-                line = CACHED if state == "cached" else GOING
+                line = CACHED if state == _CACHED else GOING
 
         # Said now rather than collected: the asker is whoever owns the
         # screen - the run before it plays, or the player on the key - and
@@ -164,12 +190,14 @@ class Caching:
     def wait(
         self,
         timeout: float | None = None,
-    ) -> None:
+    ) -> bool:
         """
         Wait for the queue to empty, or for `timeout` seconds.
+
+        True means the queue is empty.
         """
 
-        self._done.wait(timeout)
+        return self._done.wait(timeout)
 
     def _work_through(self) -> None:
         """
@@ -179,28 +207,36 @@ class Caching:
         starts another: an idle queue is a thread doing nothing, and the
         work is minutes away from being asked for again.
 
-        Whatever ends the thread marks the queue done, because a worker that
-        dies quietly is a run that waits for it forever - the one failure
-        this must not have, since the run's own end is where its lines are
-        said (`cli.cache_notes`).
+        Emptying the queue and clearing the worker happen under one lock
+        acquisition: if they were two, an ask landing in between would see a
+        worker that is leaving and queue work nothing would ever run, while
+        marking the queue done. Whatever ends the thread also marks it done,
+        because a worker that dies quietly is a run that waits for it forever
+        - the one failure this must not have, since the run's own end is
+        where its lines are said (`cli.cache_notes`).
         """
+
+        current: str | None = None
 
         try:
             while True:
                 with self._lock:
                     if not self._wanted:
+                        self._thread = None
+                        self._done.set()
+
                         return
 
-                    key, work = self._wanted.pop(0)
+                    current, work = self._wanted.popleft()
 
-                    self._asked[key] = "running"
+                    self._asked[current] = _RUNNING
 
                 try:
                     # The job's own output belongs to whoever owns the
                     # screen: the player drawing the block, the prompt
                     # waiting for the next command, or the run that is
                     # waiting for the work itself.
-                    with listening(self._say):
+                    with listening(self._say_line):
                         work()
 
                 # Said, and the queue goes on: an item that will not come
@@ -210,20 +246,29 @@ class Caching:
                 # of work is that item's failure.
                 except BaseException as error:  # noqa: BLE001
                     with self._lock:
-                        self._asked[key] = "failed"
-
-                    self._say(FAILED.format(reason=error))
+                        self._asked[current] = _FAILED
+                        self._lines.append(FAILED.format(reason=error))
 
                 else:
                     with self._lock:
-                        self._asked[key] = "cached"
+                        self._asked[current] = _CACHED
 
-        finally:
+                current = None
+
+        except BaseException as error:  # noqa: BLE001 - the worker owns the queue
             with self._lock:
+                if current is not None:
+                    self._asked[current] = _FAILED
+
+                for queued_key, _work in self._wanted:
+                    self._asked[queued_key] = _FAILED
+
+                self._wanted.clear()
+                self._lines.append(FAILED.format(reason=error))
                 self._thread = None
                 self._done.set()
 
-    def _say(
+    def _say_line(
         self,
         line: str,
     ) -> None:

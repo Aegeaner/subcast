@@ -19,11 +19,14 @@ from .. import __version__
 # What a source says it is when it fetches a page. The sites subcast
 # reads serve a browser, and some refuse anything else outright, so this
 # is one definition rather than a per-site decision.
-USER_AGENT = (
+BROWSER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/139.0 Safari/537.36"
 )
+
+# Kept under the name earlier code and its tests used.
+USER_AGENT = BROWSER_AGENT
 
 # What a source says it is when it fetches a feed. A feed is addressed to
 # a feed reader rather than a browser, and a publisher that refuses a

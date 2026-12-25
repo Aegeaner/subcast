@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import config
+from . import config, storage
 
 # How long a resolve is trusted for what it learned about the item itself.
 RESOLVE_TTL = 30 * 24 * 60 * 60
@@ -106,7 +106,7 @@ def path(
     Where an item's metadata is kept, beside its transcript.
     """
 
-    return config.cache_dir(source) / f"{key}.meta.json"
+    return config.cache_dir(source) / f"{config.cache_key(key)}.meta.json"
 
 
 def save(
@@ -220,18 +220,13 @@ def _write(
     Write an item's metadata, creating the directory it lives in.
     """
 
-    target.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    target.write_text(
+    storage.write_text(
+        target,
         json.dumps(
             record,
             indent=1,
         )
         + "\n",
-        encoding="utf-8",
     )
 
 

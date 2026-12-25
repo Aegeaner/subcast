@@ -198,6 +198,32 @@ def test_a_failure_does_not_hold_up_the_item_behind_it():
     assert order == ["first", "second"]
 
 
+def test_a_worker_that_cannot_start_is_reported_and_can_be_asked_again(
+    monkeypatch,
+    capsys,
+):
+    """
+    Starting the worker failing is one failed ask, not a queue that looks
+    busy forever: the item is reported and the next ask can try again.
+    """
+
+    class BrokenThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            raise RuntimeError("no more threads")
+
+    monkeypatch.setattr(caching.threading, "Thread", BrokenThread)
+
+    queue = caching.Caching()
+
+    asked(queue, "one", lambda: None)
+
+    assert "Caching failed: no more threads" in capsys.readouterr().out
+    assert queue.done_yet()
+
+
 def test_a_worker_that_dies_does_not_leave_the_run_waiting():
     """
     The queue's done signal is what a run's own end waits on, so a job that

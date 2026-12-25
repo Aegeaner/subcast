@@ -14,7 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import NamedTuple
 
-from . import ytdlp
+from . import storage, ytdlp
 from .background import say
 from .meta import Streams
 from .subtitles import GrowingCaptions, PendingSubtitles
@@ -204,17 +204,12 @@ class Positions:
             self.mark_played()
             return
 
-        try:
-            self.path.parent.mkdir(
-                parents=True,
-                exist_ok=True,
+        with suppress(OSError):
+            storage.write_text(
+                self.path,
+                f"{max(seconds, 0.0):.1f}\n",
+                durable=False,
             )
-
-            self.path.write_text(f"{max(seconds, 0.0):.1f}\n")
-
-        except OSError:
-            # Forgetting where you are is a poor reason to stop playing.
-            pass
 
     def clear(self) -> None:
 

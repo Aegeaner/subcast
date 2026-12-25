@@ -106,7 +106,10 @@ def _unlink(
 
     for path in files:
         try:
-            path.unlink(missing_ok=True)
+            path.unlink()
+
+        except FileNotFoundError:
+            continue
 
         except OSError:
             continue

@@ -891,7 +891,7 @@ def save_media(
     return download_audio(
         media.url,
         stem,
-        dict(media.headers),
+        request_headers(media),
     )
 
 
@@ -959,7 +959,9 @@ def cache_ask(
     """
 
     caching.ask(
-        media.key,
+        # Two sources can use the same key for different items; the cache
+        # files are per source, so the queue's identity is too.
+        f"{media.source}:{media.key}",
         media.title,
         lambda: cache_item(
             resolve_item(source, media) if source is not None else media,
@@ -978,7 +980,7 @@ def cache_notes(
     terminal; what is printed here is what was said while nothing was
     playing, and what is left once playback is over - which is what makes
     the last line of a run that only downloaded something appear at all.
-    Ctrl-C stops the wait, and the work with it.
+    Ctrl-C stops the wait; whatever is still queued stays with its queue.
     """
 
     while not caching.done_yet():
@@ -1175,14 +1177,11 @@ def captions_audio(
 
     length = f" {format_duration(media.duration)}" if media.duration else ""
 
-    print(
-        f"    Fetching the audio to transcribe:{length}.",
-        flush=True,
-    )
+    say(f"    Fetching the audio to transcribe:{length}.")
 
     return acquire(
         media,
-        cache_dir(media.source) / media.key,
+        cache_stem(media),
     )
 
 
@@ -1213,17 +1212,14 @@ def streamed_captions(
     if ranged is None or ranged != range_probe(media.url, headers):
         return None
 
-    print(
-        "    Captions are heard from the stream while it plays.",
-        flush=True,
-    )
+    say("    Captions are heard from the stream while it plays.")
 
     return StreamedWhilePlaying(
         media,
         media.url,
         ranged,
         headers,
-        cache_dir(media.source) / media.key,
+        cache_stem(media),
         args.whisper_model,
         args.whisper_device,
     )

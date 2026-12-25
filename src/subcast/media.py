@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from contextlib import suppress
@@ -10,7 +11,9 @@ from pathlib import Path
 
 import requests
 
+from . import config, storage
 from .background import say
+from .sources import BROWSER_AGENT
 
 AUDIO_SUFFIXES = (
     ".mp3",
@@ -118,7 +121,17 @@ def fetch_range(
                 "request, so it cannot be heard a span at a time"
             )
 
-        return response.content
+        body = response.content
+
+        expected = last - first + 1
+
+        if len(body) != expected:
+            raise RuntimeError(
+                f"{url} returned {len(body)} of {expected} bytes "
+                f"for bytes {first}-{last}"
+            )
+
+        return body
 
 
 def _range_headers(
@@ -146,15 +159,6 @@ def _length_of(
     ).partition("/")
 
     return int(total) if total.isdigit() else None
-
-
-# What subcast says it is when it fetches audio: the browser the sites
-# serve, and nothing else unless the source says so.
-BROWSER_AGENT = (
-    "Mozilla/5.0 (X11; Linux x86_64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/139.0 Safari/537.36"
-)
 
 
 def request_headers(
@@ -241,7 +245,10 @@ def download_audio(
     Stream url into "<stem><extension>" and return the final path.
 
     The extension depends on the served content type, so the caller
-    passes a stem without one.
+    passes a stem without one. The file is staged beside the target and
+    becomes visible only after it has arrived whole: a download that is
+    interrupted, truncated, or empty leaves no file a later run could
+    mistake for the episode.
     """
 
     stem.parent.mkdir(
@@ -250,8 +257,7 @@ def download_audio(
     )
 
     session = requests.Session()
-
-    temp_path: Path | None = None
+    progress = False
 
     try:
         with session.get(
@@ -272,68 +278,73 @@ def download_audio(
 
             output_path = stem.with_name(stem.name + extension)
 
-            temp_path = output_path.with_name(output_path.name + ".part")
+            total = (response.headers.get("Content-Length") or "").strip()
 
-            total = response.headers.get("Content-Length")
-
-            total_bytes = int(total) if total and total.isdigit() else None
+            total_bytes = int(total) if total.isdigit() else None
 
             downloaded = 0
             last_reported_mb = -1
 
             say(f"    File: {output_path}")
 
-            with open(
-                temp_path,
-                "wb",
-            ) as file:
-                for chunk in response.iter_content(chunk_size=1024 * 1024):
-                    if not chunk:
-                        continue
+            with storage.replacing(output_path) as temp_path:
+                with open(
+                    temp_path,
+                    "wb",
+                ) as file:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        if not chunk:
+                            continue
 
-                    file.write(chunk)
+                        file.write(chunk)
 
-                    downloaded += len(chunk)
+                        downloaded += len(chunk)
 
-                    current_mb = downloaded // (1024 * 1024)
+                        current_mb = downloaded // (1024 * 1024)
 
-                    if current_mb != last_reported_mb:
-                        last_reported_mb = current_mb
+                        if current_mb != last_reported_mb:
+                            last_reported_mb = current_mb
+                            progress = True
 
-                        if total_bytes:
-                            percent = downloaded / total_bytes * 100
+                            if total_bytes:
+                                percent = downloaded / total_bytes * 100
 
-                            say(
-                                f"    Downloaded: "
-                                f"{downloaded / 1024 / 1024:.1f} MB "
-                                f"({percent:.1f}%)",
-                                progress=True,
-                            )
+                                say(
+                                    f"    Downloaded: "
+                                    f"{downloaded / 1024 / 1024:.1f} MB "
+                                    f"({percent:.1f}%)",
+                                    progress=True,
+                                )
 
-                        else:
-                            say(
-                                f"    Downloaded: {downloaded / 1024 / 1024:.1f} MB",
-                                progress=True,
-                            )
+                            else:
+                                say(
+                                    f"    Downloaded: "
+                                    f"{downloaded / 1024 / 1024:.1f} MB",
+                                    progress=True,
+                                )
+
+                    file.flush()
+
+                    os.fsync(file.fileno())
+
+                if downloaded == 0:
+                    raise RuntimeError(f"{url} answered with no audio")
+
+                if total_bytes is not None and downloaded != total_bytes:
+                    raise RuntimeError(
+                        f"{url} ended after {downloaded} of {total_bytes} bytes"
+                    )
 
             say("")
-
-        # Only expose the final filename after
-        # the download completed successfully.
-        temp_path.replace(output_path)
 
         say(f"    Saved successfully: {output_path}")
 
         return output_path
 
     except BaseException:
-        # A download that is interrupted is a download nobody wants the
-        # remains of, so the partial file goes for Ctrl-C as much as for a
-        # failure - and what ended the download is raised on unchanged.
-        if temp_path is not None:
-            # The temporary file is being discarded anyway.
-            with suppress(OSError):
-                temp_path.unlink(missing_ok=True)
+        # The progress line is still open when a failure lands midway.
+        if progress:
+            say("")
 
         raise
 
@@ -344,18 +355,35 @@ def find_cached_audio(
 ) -> Path | None:
     """
     Audio already downloaded for this episode, if any.
+
+    A zero-length file is not audio: a killed writer or a disk that ran out
+    of room can leave one behind, and using it would make every later run
+    hear nothing and cache no transcript.
     """
 
     if not directory.is_dir():
         return None
 
-    for path in sorted(directory.iterdir()):
-        if (
-            path.stem == key
-            and path.suffix.lower() in AUDIO_SUFFIXES
-            and path.is_file()
-        ):
-            return path
+    wanted = config.cache_key(key)
+
+    try:
+        entries = sorted(directory.iterdir())
+
+    except OSError:
+        return None
+
+    for path in entries:
+        if path.stem != wanted or path.suffix.lower() not in AUDIO_SUFFIXES:
+            continue
+
+        try:
+            if not path.is_file() or path.stat().st_size <= 0:
+                continue
+
+        except OSError:
+            continue
+
+        return path
 
     return None
 
@@ -408,6 +436,11 @@ def acquire(
     )
 
     if cached is not None:
+        # Reusing an old file is using the item, which is what retention
+        # measures its age by.
+        with suppress(OSError):
+            cached.touch()
+
         return cached
 
     if media.stream:

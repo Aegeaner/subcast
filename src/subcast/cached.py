@@ -26,6 +26,7 @@ from . import config, meta, player, retention, sources, ui
 from .captionbar import clock
 from .media import find_cached_audio
 from .sources import Media, Segment
+from .srt import read_cues
 
 PROMPT = "Play which? [number, Enter to stop] "
 
@@ -453,12 +454,15 @@ def _has_transcript(
     files: list[Path],
 ) -> bool:
     """
-    Whether the item's transcript is among the files the cache holds.
+    Whether the item's transcript is among the files the cache holds and can
+    still be read.
     """
 
     wanted = f"{key}.cues.json"
 
-    return any(path.name == wanted for path in files)
+    found = [path for path in files if path.name == wanted]
+
+    return bool(found) and read_cues(found[0]) is not None
 
 
 def _entry(

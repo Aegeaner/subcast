@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 import textwrap
 from pathlib import Path
+
+from . import storage
 
 # Columns per caption line: one terminal line, kept short enough to read
 # without moving your eyes across the screen.
@@ -182,9 +185,8 @@ def save_cues(
     later without running Whisper over the episode again.
     """
 
-    temp_path = path.with_name(path.name + ".part")
-
-    temp_path.write_text(
+    return storage.write_text(
+        path,
         json.dumps(
             [
                 {
@@ -198,12 +200,54 @@ def save_cues(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
 
-    temp_path.replace(path)
 
-    return path
+def read_cues(
+    path: Path,
+) -> list[tuple[float, float, str]] | None:
+    """
+    The transcript cached by save_cues, or None when the file is missing or
+    unusable.
+
+    A valid empty transcript is an empty list, not None: a caller deciding
+    whether to hear the item again must be able to tell an old cache with
+    nothing in it from a file a crash left half written. `load_cues` keeps
+    the older empty-list answer for callers that only want cues.
+    """
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+
+    except (OSError, ValueError):
+        return None
+
+    if not isinstance(raw, list):
+        return None
+
+    cues: list[tuple[float, float, str]] = []
+
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+
+        try:
+            start = float(item["start"])
+            end = float(item["end"])
+            text = item["text"]
+
+        except (KeyError, TypeError, ValueError):
+            return None
+
+        if not isinstance(text, str):
+            return None
+
+        if not all(math.isfinite(value) for value in (start, end)):
+            return None
+
+        cues.append((start, end, text))
+
+    return cues
 
 
 def load_cues(
@@ -213,34 +257,7 @@ def load_cues(
     Transcript cached by save_cues, or an empty list.
     """
 
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-
-    except (OSError, ValueError):
-        return []
-
-    if not isinstance(raw, list):
-        return []
-
-    cues: list[tuple[float, float, str]] = []
-
-    for item in raw:
-        if not isinstance(item, dict):
-            return []
-
-        try:
-            cues.append(
-                (
-                    float(item["start"]),
-                    float(item["end"]),
-                    str(item["text"]),
-                )
-            )
-
-        except (KeyError, TypeError, ValueError):
-            return []
-
-    return cues
+    return read_cues(path) or []
 
 
 def write_srt(
@@ -269,13 +286,7 @@ def write_srt(
             f"{textwrap.fill(text, width)}\n"
         )
 
-    temp_path = path.with_name(path.name + ".part")
-
-    temp_path.write_text(
+    return storage.write_text(
+        path,
         "\n".join(blocks),
-        encoding="utf-8",
     )
-
-    temp_path.replace(path)
-
-    return path

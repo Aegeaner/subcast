@@ -815,6 +815,46 @@ def test_the_block_draws_the_piece_being_said_not_the_whole_sentence(
     captioning.stop()
 
 
+def test_a_corrupt_cached_transcript_is_made_again(monkeypatch, tmp_path: Path):
+    """
+    A transcript file a crash left unreadable is not a transcript: the item
+    is heard again and the file replaced, rather than rendering nothing.
+    """
+
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+
+    item = Media(
+        source="bbc",
+        key="one",
+        title="An episode",
+        url="https://example.test/page",
+        kind="audio",
+        duration=60.0,
+    )
+
+    cues_path = subtitles.cache_stem(item).with_suffix(".cues.json")
+    cues_path.parent.mkdir(parents=True, exist_ok=True)
+    cues_path.write_text("{not json", encoding="utf-8")
+
+    assert not subtitles.has_transcript(item)
+
+    monkeypatch.setattr(
+        subtitles,
+        "transcribe",
+        lambda audio, model, device: [(0.0, 2.0, "Hello there.")],
+    )
+
+    prepared = subtitles.prepare(
+        item,
+        tmp_path / "one.mp3",
+        "small.en",
+        "auto",
+    )
+
+    assert [cue[2] for cue in prepared.cues] == ["Hello there."]
+    assert "Hello there." in cues_path.read_text(encoding="utf-8")
+
+
 def test_a_run_that_ends_first_keeps_what_it_heard(monkeypatch, tmp_path: Path):
     """
     Stopping is not failing: what was heard stays on screen, and nothing is
@@ -1128,6 +1168,34 @@ def test_a_leftover_partial_copy_is_not_appended_to(monkeypatch, tmp_path: Path)
     assert (tmp_path / "rte" / "one.mp3").read_bytes() == body
 
     captioning.stop()
+
+
+def test_a_short_span_keeps_nothing(monkeypatch, tmp_path: Path):
+    """
+    A server answering a range with fewer bytes than asked for is a stream
+    that stopped early, not audio: nothing is kept from it.
+    """
+
+    captioning, item = streaming(monkeypatch, tmp_path, bytes(512))
+
+    monkeypatch.setattr(
+        subtitles,
+        "fetch_range",
+        lambda url, headers, first, last: b"x",
+    )
+
+    captioning.start()
+
+    assert wait_for(lambda: captioning.failure_message() is not None)
+
+    captioning.stop()
+
+    message = captioning.failure_message()
+
+    assert message is not None
+    assert "returned 1 of" in message
+    assert not subtitles.has_transcript(item)
+    assert list((tmp_path / "rte").iterdir()) == []
 
 
 def test_a_stream_that_stops_early_keeps_nothing(monkeypatch, tmp_path: Path):

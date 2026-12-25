@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 from pathlib import Path
 
 SAVE_DIR = Path("~/Videos").expanduser()
@@ -67,6 +69,49 @@ def list_limit() -> int:
 
     except ValueError:
         return DEFAULT_LIST_LIMIT
+
+
+# Whether a key can be a file name as it stands, and how much of one may be
+# kept before a digest is used to tell long keys apart.
+_SAFE_CACHE_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
+MAX_CACHE_KEY = 160
+CACHE_KEY_DIGEST = 12
+
+
+def cache_key(
+    key: str,
+) -> str:
+    """
+    The file-name component an item's key is stored under.
+
+    An item's key comes from its source - a podcast guid can be a URL - and
+    every cache file is one plain name inside its source's directory. A key
+    that is already safe is left alone so existing caches keep their names;
+    one that had to be changed carries a digest of the original, so two keys
+    cannot collapse onto one item's files.
+    """
+
+    key = key or "item"
+
+    safe = key if _SAFE_CACHE_KEY.match(key) and not key.startswith(".") else ""
+
+    if not safe:
+        safe = "".join(
+            character
+            if character.isascii() and (character.isalnum() or character in "._-")
+            else "_"
+            for character in key
+        ).lstrip(".")
+
+    if not safe:
+        safe = "_"
+
+    if safe != key or len(safe) > MAX_CACHE_KEY:
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:CACHE_KEY_DIGEST]
+
+        safe = f"{safe[: MAX_CACHE_KEY - CACHE_KEY_DIGEST - 1]}_{digest}"
+
+    return safe
 
 
 def cache_dir(

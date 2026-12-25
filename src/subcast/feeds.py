@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from . import config
+from . import config, storage
 
 
 @dataclass(frozen=True)
@@ -112,12 +112,8 @@ def save(
 
     path = config.feeds_path()
 
-    path.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    path.write_text(
+    storage.write_text(
+        path,
         json.dumps(
             [
                 {
@@ -129,7 +125,6 @@ def save(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
 
 

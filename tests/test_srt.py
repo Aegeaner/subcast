@@ -132,6 +132,16 @@ def test_transcript_cues_survive_a_round_trip(tmp_path: Path):
     assert not list(tmp_path.glob("*.part"))
 
 
+def test_a_transcript_with_a_non_finite_time_is_unusable(tmp_path: Path):
+    broken = tmp_path / "nan.cues.json"
+    broken.write_text(
+        '[{"start": 0.0, "end": NaN, "text": "hello"}]',
+        encoding="utf-8",
+    )
+
+    assert load_cues(broken) == []
+
+
 def test_unusable_transcript_cache_is_ignored(tmp_path: Path):
     assert load_cues(tmp_path / "missing.json") == []
 
