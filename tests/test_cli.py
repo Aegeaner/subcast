@@ -1685,6 +1685,101 @@ def test_playing_a_listing_fetches_it_now(monkeypatch):
     assert again is None
 
 
+def test_cached_plays_the_chosen_item_and_resumes_its_position(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    """
+    A cached episode plays under the same source and key as before, so the
+    position file it left is the one the player resumes from.
+    """
+
+    in_cache(monkeypatch, tmp_path)
+
+    cache = tmp_path / "cache" / "podcast"
+
+    cache.mkdir(parents=True)
+
+    (cache / "clip-1.cues.json").write_text("[]", encoding="utf-8")
+    (cache / "clip-1.mp3").write_bytes(b"audio")
+    (cache / "clip-1.position").write_text("754.0\n", encoding="utf-8")
+
+    cli.meta.remember(
+        Media(
+            source="podcast",
+            key="clip-1",
+            title="Episode One",
+            url="https://example.test/one.mp3",
+            kind="audio",
+            duration=3600.0,
+            stream=False,
+            show="Example Podcast",
+            published=1789812000.0,
+        )
+    )
+
+    played: list[tuple[str, str, Media]] = []
+
+    def play(target, items, arguments, caching):
+        played.append(
+            (
+                target.source.name,
+                target.description,
+                items[0],
+            )
+        )
+
+        return False
+
+    monkeypatch.setattr(cli, "play_items", play)
+
+    status = cli.run_cached(
+        cli.parse_args(["--cached"]),
+        ask=lambda prompt: "1",
+    )
+
+    assert status == 0
+
+    output = capsys.readouterr().out
+
+    assert "2026-09-19" in output
+    assert "Example Podcast" in output
+    assert "Episode One" in output
+
+    assert played[0][0] == "podcast"
+    assert played[0][1] == "Example Podcast: Episode One"
+
+    media = played[0][2]
+
+    assert media.key == "clip-1"
+    assert media.duration == 3600.0
+    assert (
+        cli.saved_positions(
+            media,
+            cli.parse_args(["--cached"]),
+        ).start
+        == 754.0
+    )
+
+
+def test_cached_says_so_when_the_cache_has_no_podcasts(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    in_cache(monkeypatch, tmp_path)
+
+    monkeypatch.setattr(
+        cli,
+        "play_items",
+        lambda *arguments: pytest.fail("played what was not cached"),
+    )
+
+    assert cli.run_cached(cli.parse_args(["--cached"])) == 0
+    assert "No cached podcasts." in capsys.readouterr().out
+
+
 def test_chapters_come_from_what_a_previous_run_left(monkeypatch, tmp_path):
     monkeypatch.setattr(
         cli,

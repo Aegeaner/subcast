@@ -53,6 +53,9 @@ class Known:
     resolved: float
     formats: list[dict]
     expires: float
+    show: str = ""
+    published: float | None = None
+    url: str = ""
 
     @property
     def stale(self) -> bool:
@@ -129,20 +132,124 @@ def save(
 
     playable = [_kept(entry) for entry in formats or [] if _playable(entry)]
 
+    _write(
+        target,
+        {
+            "title": media.title,
+            "duration": media.duration,
+            "resolved": time.time(),
+            "expires": _expiry(formats or []),
+            "formats": playable,
+            "show": getattr(media, "show", ""),
+            "published": getattr(media, "published", None),
+            "url": getattr(media, "url", ""),
+        },
+    )
+
+
+def remember(
+    media,
+    duration: float | None = None,
+) -> None:
+    """
+    Write down what an item is - its title, length, show and publish date -
+    without discarding what a resolve stored beside it.
+
+    A cached episode has to be able to say what it is after the listing
+    that named it is gone, so `render` calls this whenever it writes an
+    item's files. A YouTube resolve may already have stored stream URLs and
+    the time it was resolved; those stay as they were, and only the item
+    facts are brought up to date.
+    """
+
+    target = path(
+        media.source,
+        media.key,
+    )
+
+    raw = _raw(target)
+
+    known_duration = duration if duration is not None else media.duration
+
+    if known_duration is None and isinstance(raw.get("duration"), (int, float)):
+        known_duration = float(raw["duration"])
+
+    resolved = raw.get("resolved")
+    expires = raw.get("expires")
+    formats = raw.get("formats")
+
+    show = getattr(media, "show", "")
+
+    if not show and isinstance(raw.get("show"), str):
+        show = raw["show"]
+
+    published = getattr(media, "published", None)
+
+    if published is None and isinstance(raw.get("published"), (int, float)):
+        published = float(raw["published"])
+
+    url = getattr(media, "url", "")
+
+    if not url and isinstance(raw.get("url"), str):
+        url = raw["url"]
+
+    _write(
+        target,
+        {
+            "title": media.title,
+            "duration": known_duration,
+            "resolved": (
+                float(resolved) if isinstance(resolved, (int, float)) else time.time()
+            ),
+            "expires": (
+                float(expires) if isinstance(expires, (int, float)) else time.time()
+            ),
+            "formats": formats if isinstance(formats, list) else [],
+            "show": show,
+            "published": published,
+            "url": url,
+        },
+    )
+
+
+def _write(
+    target: Path,
+    record: dict,
+) -> None:
+    """
+    Write an item's metadata, creating the directory it lives in.
+    """
+
+    target.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
     target.write_text(
         json.dumps(
-            {
-                "title": media.title,
-                "duration": media.duration,
-                "resolved": time.time(),
-                "expires": _expiry(formats or []),
-                "formats": playable,
-            },
+            record,
             indent=1,
         )
         + "\n",
         encoding="utf-8",
     )
+
+
+def _raw(
+    target: Path,
+) -> dict:
+    """
+    What a metadata file holds, or an empty mapping when it holds nothing
+    usable.
+    """
+
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+
+    except (OSError, ValueError):
+        return {}
+
+    return raw if isinstance(raw, dict) else {}
 
 
 def read(
@@ -153,13 +260,9 @@ def read(
     What was written down, or None when nothing usable was.
     """
 
-    try:
-        raw = json.loads(path(source, key).read_text(encoding="utf-8"))
+    raw = _raw(path(source, key))
 
-    except (OSError, ValueError):
-        return None
-
-    if not isinstance(raw, dict):
+    if not raw:
         return None
 
     title = raw.get("title")
@@ -167,6 +270,9 @@ def read(
     duration = raw.get("duration")
     expires = raw.get("expires")
     formats = raw.get("formats")
+    show = raw.get("show")
+    published = raw.get("published")
+    url = raw.get("url")
     if not isinstance(title, str) or not isinstance(resolved, (int, float)):
         return None
 
@@ -180,6 +286,9 @@ def read(
             else []
         ),
         expires=(float(expires) if isinstance(expires, (int, float)) else 0.0),
+        show=show if isinstance(show, str) else "",
+        published=(float(published) if isinstance(published, (int, float)) else None),
+        url=url if isinstance(url, str) else "",
     )
 
 

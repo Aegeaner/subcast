@@ -17,6 +17,7 @@ from subcast.sources.podcast import (
     duration_seconds,
     feed_link,
     parse_feed,
+    published_seconds,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "podcast_feed.rss"
@@ -58,6 +59,18 @@ def test_a_feed_is_read_as_the_episodes_it_publishes():
     ]
 
     assert all(item.kind == "audio" and item.stream is False for item in items)
+
+    assert all(item.show == "Example Podcast" for item in items)
+
+    assert items[0].published == published_seconds("Sat, 19 Sep 2026 10:00:00 +0000")
+    assert items[1].published is None
+
+
+def test_a_publish_date_the_feed_states_is_read():
+    assert published_seconds("Sat, 19 Sep 2026 10:00:00 +0000") is not None
+    assert published_seconds("Sat, 19 Sep 2026 10:00:00") is not None
+    assert published_seconds("not a date") is None
+    assert published_seconds("") is None
 
 
 def test_an_item_with_nothing_to_play_is_not_an_episode():

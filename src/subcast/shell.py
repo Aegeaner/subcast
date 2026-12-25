@@ -411,6 +411,11 @@ COMMANDS: dict[str, Command] = {
         "Open a feed and choose what to play from it.",
         feed_arguments,
     ),
+    "/cached": Command(
+        "",
+        "List cached podcasts and play one you choose.",
+        lambda argument: ["--cached"],
+    ),
     "/add": Command(
         " <alias> <url>",
         "Keep a feed under an alias.",

@@ -114,6 +114,12 @@ class Media:
     # because there is no finished recording to work from.
     live: bool = False
 
+    # The podcast or programme an episode belongs to, and when the feed
+    # published it, in seconds since the epoch. Sources that do not publish
+    # either leave them empty and None.
+    show: str = ""
+    published: float | None = None
+
     @property
     def is_audio(self) -> bool:
         return self.kind == "audio"

@@ -33,15 +33,28 @@ from . import config
 SECONDS_PER_DAY = 24 * 60 * 60
 
 
+def cutoff(
+    days: float | None = None,
+) -> float:
+    """
+    The oldest modification time an item may have and still be inside its
+    cache lifetime.
+    """
+
+    lifetime = config.RETENTION_DAYS if days is None else days
+
+    return time.time() - lifetime * SECONDS_PER_DAY
+
+
 def sweep(
-    days: float = config.RETENTION_DAYS,
+    days: float | None = None,
 ) -> int:
     """
     Drop every cached item left untouched for more than `days`, and answer
     how many items went.
     """
 
-    cutoff = time.time() - days * SECONDS_PER_DAY
+    oldest = cutoff(days)
 
     dropped = 0
 
@@ -49,8 +62,8 @@ def sweep(
         if not directory.is_dir():
             continue
 
-        for _key, files, touched in _items(directory):
-            if touched >= cutoff:
+        for _key, files, touched in items(directory):
+            if touched >= oldest:
                 continue
 
             try:
@@ -68,7 +81,7 @@ def sweep(
     return dropped
 
 
-def _items(
+def items(
     directory: Path,
 ) -> list[tuple[str, list[Path], float]]:
     """

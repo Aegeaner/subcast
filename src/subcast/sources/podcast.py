@@ -17,6 +17,8 @@ from hearing the audio, which is in pace with it by construction.
 from __future__ import annotations
 
 import re
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from html import unescape
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
@@ -89,13 +91,17 @@ def parse_feed(
     if channel is None:
         raise RuntimeError("that feed has no channel to read")
 
+    show = _text(channel, "title")
+
     items = [
         item
-        for item in (feed_item(entry, source) for entry in _children(channel, "item"))
+        for item in (
+            feed_item(entry, source, show) for entry in _children(channel, "item")
+        )
         if item is not None
     ]
 
-    return _text(channel, "title"), items
+    return show, items
 
 
 def feed_link(
@@ -121,13 +127,15 @@ def feed_link(
 def feed_item(
     entry,
     source: str,
+    show: str = "",
 ) -> Media | None:
     """
     One feed item as an item to play, or None when it holds no audio.
 
     The feed states everything a resolve would otherwise go and find, so
     the enclosure is the item's URL and there is nothing slow left in a
-    run of this source.
+    run of this source. The channel's title is the show the item belongs
+    to, and `pubDate` is kept so a cached episode can name both.
     """
 
     audio = audio_url(entry)
@@ -143,7 +151,40 @@ def feed_item(
         kind="audio",
         duration=duration_seconds(_text(entry, "duration")),
         stream=False,
+        show=show,
+        published=published_seconds(_text(entry, "pubdate")),
     )
+
+
+def published_seconds(
+    text: str,
+) -> float | None:
+    """
+    The moment a feed item states it was published, in seconds since the
+    epoch, or None when it states none or says something unreadable.
+
+    RSS carries RFC 2822 dates; a date without a zone is read as UTC so the
+    same feed renders the same day on every machine.
+    """
+
+    text = text.strip()
+
+    if not text:
+        return None
+
+    try:
+        when = parsedate_to_datetime(text)
+
+    except (TypeError, ValueError):
+        return None
+
+    if when is None:
+        return None
+
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+
+    return when.timestamp()
 
 
 def audio_url(

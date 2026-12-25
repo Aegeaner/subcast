@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from . import config
+from . import config, meta
 from .background import Background, say
 from .chapters import write_chapters_file
 from .media import fetch_range, find_cached_audio, media_duration
@@ -760,6 +760,11 @@ def render(
 
     if not duration:
         duration = sum(segment.duration or 0.0 for segment in media.segments)
+
+    meta.remember(
+        media,
+        duration=duration or None,
+    )
 
     segments, exact, running_order = place(
         list(media.segments),

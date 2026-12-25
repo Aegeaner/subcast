@@ -117,6 +117,52 @@ def test_a_resolve_older_than_the_ttl_is_asked_about_again(
     assert meta.fresh(media()) is False
 
 
+def test_remember_keeps_the_item_facts_without_losing_the_resolve(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    Caching a podcast writes down what it is, and a YouTube item's stored
+    streams and resolve time survive the same update.
+    """
+
+    in_cache(monkeypatch, tmp_path)
+
+    meta.save(
+        Media(
+            source="youtube",
+            key="abc123",
+            title="A video",
+            url="https://www.youtube.com/watch?v=abc123",
+            duration=300.0,
+        ),
+        [VIDEO, AUDIO],
+    )
+
+    before = meta.read("youtube", "abc123")
+
+    meta.remember(
+        Media(
+            source="youtube",
+            key="abc123",
+            title="A video",
+            url="https://www.youtube.com/watch?v=abc123",
+            duration=360.0,
+            show="A show",
+            published=1789812000.0,
+        ),
+        duration=360.0,
+    )
+
+    after = meta.read("youtube", "abc123")
+
+    assert after.duration == 360.0
+    assert after.show == "A show"
+    assert after.published == 1789812000.0
+    assert after.resolved == before.resolved
+    assert after.formats == before.formats
+
+
 def test_a_file_that_cannot_be_read_is_asked_about_again(
     monkeypatch,
     tmp_path: Path,

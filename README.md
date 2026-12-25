@@ -94,9 +94,11 @@ subcast https://youtu.be/<id> --cookies ~/youtube-cookies.txt
 
 **Open the command shell.** Run subcast with no arguments and it opens the
 command shell. `/list` prints your saved feeds with the source each is read by,
-`/feed` opens one, `/add` keeps a feed, `/remove` forgets one, `/help` explains
-a command, and `/quit` leaves. Each command is the options it means, so
-`/feed c4` is `subcast --feed c4 --pick --subs`. `/feed` with no name opens
+`/feed` opens one, `/add` keeps a feed, `/remove` forgets one, `/cached` lists
+the podcast episodes in the cache that are still inside their lifetime and
+plays the one you choose, `/help` explains a command, and `/quit` leaves. Each
+command is the options it means, so `/feed c4` is `subcast --feed c4 --pick
+--subs` and `/cached` is `subcast --cached`. `/feed` with no name opens
 `morning`, the newest RTÉ Morning Ireland, and `/feed bbcnews` or `/feed 3`
 opens a saved feed by name or number. TAB completes a feed's name after
 `/feed`, one word at a time.
@@ -216,6 +218,11 @@ cache with its subtitles, without stopping the playback. Subcast says
 `Cached: <path>` and `Subtitles ready: <path>`, each as it lands. Items are kept
 one at a time, in the order they were asked for, and in the shell a command that
 only keeps something hands the prompt straight back while the work goes on.
+
+**Play a cached podcast.** Run `/cached` in the shell, or `subcast --cached`.
+The list names each cached episode's podcast, publish date and title, and the
+episode you choose plays from its cached audio and subtitles, resuming where
+you left it.
 
 ## Documentation
 

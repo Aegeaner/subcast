@@ -167,6 +167,15 @@ def test_the_shell_runs_the_commands_it_is_given():
     assert box.told == [shell.greeting()]
 
 
+def test_cached_is_the_command_line_s_own_list():
+    box = Shell("/cached", "/quit")
+
+    assert box.run() == 0
+
+    assert box.runs == [["--cached"]]
+    assert "the same as: subcast --cached" in shell.help_for("cached")
+
+
 def test_the_shell_stops_at_quit_and_at_the_end_of_its_input():
     quitting = Shell("/list", "/quit", "/list")
     ending = Shell("/list")

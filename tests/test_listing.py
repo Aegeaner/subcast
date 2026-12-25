@@ -130,6 +130,42 @@ def test_a_listing_kept_too_long_is_not_shown(monkeypatch, tmp_path: Path):
     assert listing.read("youtube", URL) is None
 
 
+def test_a_listing_keeps_the_show_and_publish_date_of_an_item(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    A menu is cached too, and the episode it lists must still know which
+    show it belongs to and when it was published without asking the feed
+    again.
+    """
+
+    in_cache(monkeypatch, tmp_path)
+
+    listing.save(
+        "podcast",
+        URL,
+        None,
+        [
+            Media(
+                source="podcast",
+                key="clip-1",
+                title="Episode One",
+                url="https://example.test/one.mp3",
+                kind="audio",
+                stream=False,
+                show="Example Podcast",
+                published=1789812000.0,
+            )
+        ],
+    )
+
+    item = listing.read("podcast", URL).items[0]
+
+    assert item.show == "Example Podcast"
+    assert item.published == 1789812000.0
+
+
 @pytest.mark.parametrize(
     ("fetched", "wanted", "covers"),
     [

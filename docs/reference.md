@@ -27,6 +27,7 @@ in the terminal's scrollback.
 | --- | --- |
 | `/list` | The saved feeds with the source each is read by: `--feeds`. |
 | `/feed [<name or number>]` | Open a feed and choose what to play: `--feed <name> --pick --subs`. With no name, `morning`, the feed a run with no URL opens. |
+| `/cached` | List the cached podcast episodes still inside their cache lifetime, with their podcast, publish date and title, and play one you choose: `--cached`. |
 | `/add <alias> <url>` | Keep a feed under an alias: `--add-feed --name <alias> <url>`. A name that already means another URL is refused. |
 | `/remove <alias>` | Forget a feed: `--remove-feed <alias>`. |
 | `/help [<command>]` | Print the commands, or one of them with the command line it is the same as. |
@@ -63,6 +64,7 @@ shell.
 | `--search QUERY` | Search YouTube instead of taking a URL. |
 | `--feed NAME` | Open a saved feed, by name or by its number in `--feeds`. With no URL, the feed called `morning` is the one opened. |
 | `--feeds` | List the saved feeds with the source each is read by, then stop. |
+| `--cached` | List the cached podcast episodes whose cache lifetime has not expired, with their podcast and publish date, and play one you choose. The episode plays from the cache under the same key, so its saved position resumes. |
 | `--add-feed` | Save the URL as a feed: a YouTube playlist or channel, an RTÉ programme, a BBC Audio programme, category or schedule, a Bloomberg podcast series, an Acast show page or a publisher's page it serves, or any podcast feed. Named by `--name`, or after the listing. A name that already means another URL is refused. |
 | `--name NAME` | The name `--add-feed` saves the feed under, which is the alias `--feed` asks for it by. |
 | `--remove-feed NAME` | Forget the feed called `NAME`. |
@@ -99,7 +101,7 @@ shell.
 | `--save` output | `~/Videos/<source>/<title>.mp3` (RTÉ, BBC, Bloomberg, Acast and podcasts) or `.mp4` (YouTube) |
 | Subtitles | `$XDG_CACHE_HOME/subcast/<source>/<id>.srt`, `<id>.chapters.txt` |
 | Broadcast captions | `$XDG_CACHE_HOME/subcast/<source>/<id>.live.srt`, written as the broadcast airs |
-| Cache | `$XDG_CACHE_HOME/subcast/<source>/<id>.mp3`, `.mp4`, `.cues.json`, `.segments.json`, `.meta.json` |
+| Cache | `$XDG_CACHE_HOME/subcast/<source>/<id>.mp3`, `.mp4`, `.cues.json`, `.segments.json`, `.meta.json` (title, length, podcast, publish date, stream URLs) |
 | Listings | `$XDG_CACHE_HOME/subcast/<source>/listings/<url hash>.json` |
 | Playback position | `$XDG_CACHE_HOME/subcast/<source>/<id>.position` |
 | Feeds | `$XDG_CONFIG_HOME/subcast/feeds.json` |
@@ -112,7 +114,7 @@ Apple Podcasts show.
 
 | Item | Lifetime |
 | --- | --- |
-| `<id>.meta.json` (title, length, stream URLs) | 30 days, or until the title no longer matches |
+| `<id>.meta.json` (title, length, podcast, publish date, stream URLs) | 30 days, or until the title no longer matches |
 | `listings/<hash>.json` | 7 days; a menu refreshes it in the background anyway |
 | Signed stream URLs | reused until 10 minutes before they expire |
 | `<id>.srt`, `<id>.segments.json`, `<id>.chapters.txt` | rendered from the transcript on every run |

@@ -125,6 +125,8 @@ def read(
 
         duration = entry.get("duration")
         kind = entry.get("kind")
+        show = entry.get("show")
+        published = entry.get("published")
 
         items.append(
             Media(
@@ -138,6 +140,10 @@ def read(
                 ),
                 stream=bool(entry.get("stream", True)),
                 captions=_caption_tuple(entry.get("captions")),
+                show=(show if isinstance(show, str) else ""),
+                published=(
+                    float(published) if isinstance(published, (int, float)) else None
+                ),
             )
         )
 
@@ -223,6 +229,8 @@ def save(
                         "kind": item.kind,
                         "duration": item.duration,
                         "stream": item.stream,
+                        "show": item.show,
+                        "published": item.published,
                         "captions": [
                             {
                                 "language": track.language,

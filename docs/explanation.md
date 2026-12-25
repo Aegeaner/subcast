@@ -431,7 +431,10 @@ command cannot mean anything the command line does not: `/feed bbcnews` is
 translated into `--feed bbcnews --pick --subs` and parsed by the same parser,
 so the listings, the picker, the captions and the player are the ones that were
 already there, and a command cannot drift away from them
-(`shell.feed_arguments`).
+(`shell.feed_arguments`). `/cached` is `--cached` by the same rule: the cache
+records each podcast episode's show and publish date, and the listing leaves
+out anything retention would drop, so every entry it offers is one the cache
+still holds and can play under its own key (`cached.entries`).
 
 The shell is always the append-only line prompt, on a terminal and in a pipe
 alike: the help, the commands and their output stay in one scrollback, and the

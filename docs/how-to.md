@@ -333,6 +333,23 @@ the run was started from - and it does nothing on a live broadcast, which has no
 finished audio to keep. A press while the caching is going says so rather than
 starting it twice.
 
+## Play a cached podcast episode
+
+In the shell, `/cached` lists the cached podcast episodes that are still inside
+the cache lifetime, with the podcast and publish date of each:
+
+```
+subcast> /cached
+    1. 2026-09-19  Example Podcast — Episode One
+    2. 2026-09-18  Another Podcast — Episode Two
+Play which? [number, Enter to stop] 1
+```
+
+The episode you choose plays from the audio and subtitles in the cache and
+resumes where you left it. Enter or `q` at the prompt stops without playing
+anything. The same list is on the command line as `subcast --cached`; only
+podcast sources are listed, and an item past its cache lifetime is left out.
+
 ## Resume or start over
 
 Subcast remembers the position of each item, so an interrupted item starts a few

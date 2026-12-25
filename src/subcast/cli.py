@@ -7,11 +7,13 @@ import signal
 import sys
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
 from . import (
+    cached,
     captionbar,
     config,
     feeds,
@@ -31,12 +33,13 @@ from .media import (
     acquire,
     download_audio,
     find_cached_audio,
+    media_duration,
     range_probe,
     request_headers,
     sanitize_filename,
 )
 from .player import OSC_VISIBILITY, CacheWork, Positions, play_window, play_with_mpv
-from .sources import Media, Source, detect
+from .sources import Media, Source, by_name, detect
 from .subtitles import (
     GrowingCaptions,
     HeardWhilePlaying,
@@ -157,6 +160,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--feeds",
         action="store_true",
         help=("List the saved feeds with the source each one is read by, then exit."),
+    )
+
+    parser.add_argument(
+        "--cached",
+        action="store_true",
+        help=(
+            "List cached podcast episodes whose cache lifetime has not "
+            "expired, and play one you choose."
+        ),
     )
 
     parser.add_argument(
@@ -550,6 +562,89 @@ def forget_feed(
         f"    Forgot: {name}",
         flush=True,
     )
+
+    return 0
+
+
+def run_cached(
+    args: argparse.Namespace,
+    caching: Caching | None = None,
+    wait_for_caching: bool = True,
+    ask: Callable[[str], str] | None = None,
+) -> int:
+    """
+    List the podcast episodes the cache still holds, and play the one
+    chosen.
+
+    A cached episode is played from its cached audio and transcript under
+    the same key, so its position file is the one already there and
+    playback picks up where it was left. The run goes through the same
+    pipeline as any other play: captions are rendered from the cached
+    transcript and the player is handed the cached audio.
+    """
+
+    found = cached.entries()
+
+    if not found:
+        print(cached.NO_ENTRIES, flush=True)
+
+        return 0
+
+    for index, entry in enumerate(found, start=1):
+        print(
+            cached.format_line(index, entry),
+            flush=True,
+        )
+
+    chosen = cached.choose(
+        found,
+        ask=ask,
+    )
+
+    if chosen is None:
+        print(cached.NOTHING_CHOSEN, flush=True)
+
+        return 0
+
+    source = by_name(chosen.source)
+
+    if source is None:
+        raise RuntimeError(f"no source named {chosen.source!r}")
+
+    media = chosen.media()
+
+    if not media.duration:
+        audio = find_cached_audio(
+            cache_dir(chosen.source),
+            chosen.key,
+        )
+
+        if audio is not None:
+            media = replace(
+                media,
+                duration=media_duration(audio) or None,
+            )
+
+    target = Target(
+        source,
+        media.url,
+        f"{chosen.show}: {chosen.title}",
+    )
+
+    queue = caching if caching is not None else Caching()
+
+    interrupted = play_items(
+        target,
+        [media],
+        args,
+        queue,
+    )
+
+    if wait_for_caching:
+        cache_notes(queue)
+
+    if interrupted:
+        raise KeyboardInterrupt
 
     return 0
 
@@ -1832,6 +1927,17 @@ def _run_once(
             f"    Dropped {dropped} cached item(s) untouched for "
             f"more than {config.RETENTION_DAYS} days.",
             flush=True,
+        )
+
+    if getattr(
+        args,
+        "cached",
+        False,
+    ):
+        return run_cached(
+            args,
+            caching,
+            wait_for_caching,
         )
 
     target = resolve_target(args)
