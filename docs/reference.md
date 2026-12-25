@@ -150,7 +150,7 @@ is not swept, because a picker refreshes it from the source anyway.
 | `↑`/`↓`, `j`/`k` | Move the highlight. `Home` and `End` jump to the ends. |
 | `Enter` | Play the highlighted episode, or the selected set. |
 | `Space` | Toggle the highlighted entry in the selected set. |
-| `d` | Mark the highlighted episode for download into the cache with its subtitles. |
+| `d` | Mark the highlighted episode for download into the cache with its subtitles. The list comes back after marked entries are cached. |
 | `r` | Refresh the listing. |
 | `q`, `Escape` | Leave the episode list and return to the prompt. |
 | `1`–`9` | Jump to that numbered entry. |
@@ -165,7 +165,7 @@ Keys go to mpv, so any binding in your `mpv.conf` works.
 | `q`, `Escape` | Stop playback gracefully and return to the same feed's episode list; a position mid-item is kept for resuming. |
 | `m` | Mute or unmute. The terminal block marks a muted stream with `[muted]`. |
 | `d` | Put the item being played into the cache, with its subtitles, without stopping the playback. The work goes into the run's queue and is done beside the playback, so the key does not wait for it: `Cached: <path>` and `Subtitles ready: <path>` are said as each half lands, and asking for the same item again says where it stands instead of queueing it twice. The binding is made over mpv's IPC as playback starts, so it works whether mpv's window or the terminal has the keyboard, and nothing of yours is written into an `input.conf`. It does nothing on a broadcast, which has no finished audio to keep. |
-| `d` in the shell | The same, and the command returns to the prompt while it goes: the item is kept in the background, and its lines are said over the prompt as they land. A command line with no shell waits for them, because the process is all that keeps them alive. |
+| `d` in the shell | The same, in the shell's queue. Work still going when a command ends finishes in the background, and its lines are said over the prompt as they land. |
 | `PageUp`, `PageDown` | Jump to the previous or next published segment. |
 | `Ctrl-C` | Stop what is running and clear the terminal block. In the shell it goes back one level: from an episode to the same feed's episodes list, and from that list to the prompt with the saved feeds. `/quit` leaves the shell. |
 

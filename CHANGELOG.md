@@ -178,6 +178,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A cached episode returns to its episode list.** Marking entries to
+  download in the episode list cached them and then left the feed for the
+  prompt. The list now waits for the marked work, says its lines, and comes
+  back for another pick, in the shell and on the command line alike. Ctrl-C
+  stops the wait and leaves the queue working. (`cli._run_once`)
+
+- **Audio caching and transcription tolerate interruption and concurrency.**
+  Cache artifacts are staged in a temporary file and renamed into place, so a
+  killed run no longer leaves half a transcript or half a subtitle file. An
+  audio download is promoted only when it is non-empty and every byte stated
+  by `Content-Length` arrived; a streamed span is validated the same way. A
+  transcript that cannot be read as cues is heard again instead of silently
+  rendering an empty file. Item keys are safe file names inside their
+  source's cache directory, cache files that cannot be read are ignored, and
+  the queue's worker cannot leave a newly queued job unrun or the queue
+  marked done early. (`storage`, `config.cache_key`, `caching.Caching`,
+  `media.download_audio`, `srt.read_cues`, `subtitles.has_transcript`)
+
 - **Podcast feeds are fetched as a feed reader rather than as a browser.** A
   publisher can refuse a browser `User-Agent` on its feed while serving a
   reader that names itself, which made a feed such as The Guardian's answer

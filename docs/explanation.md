@@ -359,12 +359,21 @@ queue, one item at a time, instead of a thread per press.
   by the shell over the prompt, or by a run that is waiting for the work itself.
   That is why a percentage is not among them - a progress line replaces the one
   before it, so it belongs to a terminal that is watching one thing.
-- A command's item outlives the command in the shell, and only there. The
-  queue belongs to the process (`caching.shared`), so `1d` hands the prompt back
-  while the item is downloaded and heard and a later command says its lines. A
-  command line waits for what it asked to keep, because the process is the only
-  thing keeping it alive; the shell waits only when it is left (`shell.leave`),
-  where Ctrl-C is how to leave without it.
+- A marked pick from an episode list waits for its caching work in the list and
+  then shows the list again (`cli._run_once`), so a download does not drop the
+  browsing context.
+- A job still running when a command ends outlives it in the shell, and only
+  there. The queue belongs to the process (`caching.shared`), so a later
+  command or the prompt says its lines. A command line waits for what it asked
+  to keep, because the process is the only thing keeping it alive; the shell
+  waits only when it is left (`shell.leave`), where Ctrl-C is how to leave
+  without it.
+- Cache files are replaced whole (`storage.replacing`, `storage.write_text`),
+  an audio download is promoted only after every expected byte arrived
+  (`media.download_audio`), and a transcript that cannot be read as cues is
+  heard again rather than reused (`srt.read_cues`, `subtitles.has_transcript`).
+  Cache keys are file names inside their source's directory (`config.cache_key`),
+  and the queue's identity for an item includes its source.
 
 ## mpv integration
 

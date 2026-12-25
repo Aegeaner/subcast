@@ -216,8 +216,9 @@ Subcast prints the path it wrote, under `~/Videos/<source>/`.
 **Keep what is playing.** Press `d` while an item plays to put that item in the
 cache with its subtitles, without stopping the playback. Subcast says
 `Cached: <path>` and `Subtitles ready: <path>`, each as it lands. Items are kept
-one at a time, in the order they were asked for, and in the shell a command that
-only keeps something hands the prompt straight back while the work goes on.
+one at a time, in the order they were asked for. In the shell, a marked choice
+from an episode list returns to that list once the item is cached, and any
+work still going when you leave the command finishes in the background.
 
 **Play a cached episode.** Run `/cached` in the shell, or `subcast --cached`.
 The list names each cached episode's show, publish date and title, marks the
