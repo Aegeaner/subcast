@@ -2030,10 +2030,18 @@ def _run_once(
                 )
 
             if not chosen_items:
-                if wait_for_caching:
+                # A picker choice that only marked entries to keep has
+                # nothing to play, but it is still in the middle of the
+                # feed: let the work land so its lines are said here,
+                # then put the episode list back up for another pick.
+                # Ctrl-C stops the wait and returns to the list, the same
+                # way it stops playback; the queue keeps working.
+                with suppress(KeyboardInterrupt):
                     cache_notes(caching)
 
-                return 0
+                print(flush=True)
+
+                continue
 
             print()
 
