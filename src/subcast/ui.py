@@ -180,6 +180,7 @@ def episode_view(
     chosen: dict[int, bool],
     status: str = "",
     visible: int | None = None,
+    cached: set[int] | None = None,
 ) -> RenderableType:
     """The renderable showing a listing's episodes and what is marked."""
 
@@ -212,10 +213,16 @@ def episode_view(
     for index in range(start, end):
         item = items[index]
         selected_row = index == selected
+        cached_here = bool(cached and index in cached)
         mark = ""
 
         if index in chosen:
-            mark = "cache" if chosen[index] else "play"
+            mark = ("✓ " if cached_here else "") + (
+                "cache" if chosen[index] else "play"
+            )
+
+        elif cached_here:
+            mark = "✓"
 
         table.add_row(
             "▶" if selected_row else " ",
@@ -265,7 +272,8 @@ def episode_view(
 
     parts.append(
         Text(
-            "↑/↓ or j/k move · Enter play · Space pick · d cache · r refresh · q back",
+            "↑/↓ or j/k move · Enter play · Space pick · d cache · ✓ cached · "
+            "r refresh · q back",
             style="dim",
             no_wrap=True,
             overflow="ellipsis",

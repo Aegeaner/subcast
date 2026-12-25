@@ -44,26 +44,37 @@ _NOTES: ContextVar[Callable[[], list[str]] | None] = ContextVar(
     default=None,
 )
 
+# Whether a listing entry is already in the cache, asked when the menu opens
+# and again when background work reports a line.
+_CACHED: ContextVar[Callable[[Media], bool] | None] = ContextVar(
+    "subcast-picker-cached",
+    default=None,
+)
+
 
 @contextmanager
 def observing(
     notes: Callable[[], list[str]],
+    cached: Callable[[Media], bool] | None = None,
 ) -> Iterator[None]:
     """
-    Drain `notes` into the menu's status line while the picker is open.
+    Drain `notes` into the menu's status line while the picker is open, and
+    mark the entries `cached` answers True for.
 
     Context-local so the picker's call shape stays the same for every caller,
     including tests that replace it, while the run with a cache queue hands
-    it the queue's `take_notes`.
+    it the queue's `take_notes` and the cache check.
     """
 
-    token = _NOTES.set(notes)
+    notes_token = _NOTES.set(notes)
+    cached_token = _CACHED.set(cached)
 
     try:
         yield
 
     finally:
-        _NOTES.reset(token)
+        _NOTES.reset(notes_token)
+        _CACHED.reset(cached_token)
 
 
 def take_notes() -> list[str]:
@@ -76,17 +87,36 @@ def take_notes() -> list[str]:
     return source() if source is not None else []
 
 
+def cached_entries(
+    items: list[Media],
+) -> set[int]:
+    """
+    The indexes of the entries already in the cache.
+    """
+
+    check = _CACHED.get()
+
+    if check is None:
+        return set()
+
+    return {index for index, item in enumerate(items) if check(item)}
+
+
 def listing_line(
     index: int,
     media: Media,
+    cached: bool = False,
 ) -> str:
     """
     One entry of a listing, the way --list and the picker print it.
     """
 
     duration = clock(media.duration) if media.duration else ""
+    state = "  [cached]" if cached else ""
 
-    return f"  {index:>3}. {media.title}" + (f"  [{duration}]" if duration else "")
+    return (
+        f"  {index:>3}. {media.title}" + state + (f"  [{duration}]" if duration else "")
+    )
 
 
 def parse_selection(
@@ -294,13 +324,20 @@ class Screen:
     def listing(
         self,
         items: list[Media],
+        cached: set[int] | None = None,
     ) -> None:
         """
         The entries, numbered from one.
         """
 
         for index, media in enumerate(items, start=1):
-            self.line(listing_line(index, media))
+            self.line(
+                listing_line(
+                    index,
+                    media,
+                    cached=bool(cached and index - 1 in cached),
+                )
+            )
 
     def echoed(self) -> None:
         """
@@ -362,8 +399,9 @@ def choose(
     displayed = items
     screen = Screen(tell)
     current = start_refresh(again, screen.line, quiet=True)
+    cached = cached_entries(displayed)
 
-    screen.listing(displayed)
+    screen.listing(displayed, cached)
 
     while True:
         answer = answer_at(ask, PROMPT)
@@ -378,13 +416,16 @@ def choose(
                 if found:
                     displayed = found
 
+                if notices or found:
+                    cached = cached_entries(displayed)
+
                 for notice in notices:
                     screen.line(notice)
 
                 if note is not None:
                     screen.line(note)
 
-                screen.listing(displayed)
+                screen.listing(displayed, cached)
 
                 break
 
@@ -400,7 +441,9 @@ def choose(
 
             current = start_refresh(again, screen.line)
 
-            screen.listing(displayed)
+            cached = cached_entries(displayed)
+
+            screen.listing(displayed, cached)
 
             continue
 
@@ -435,6 +478,7 @@ def choose_keys(
     displayed = list(items)
     selected = 0
     chosen: dict[int, bool] = {}
+    cached = cached_entries(displayed)
     status = ""
     current: Background[list[Media]] | None = None
     screen_console = console or Console()
@@ -462,6 +506,7 @@ def choose_keys(
             chosen,
             status,
             visible=rows,
+            cached=cached,
         )
 
     begin_refresh(quiet=True)
@@ -472,6 +517,7 @@ def choose_keys(
 
             if notices:
                 status = notices[-1].strip()
+                cached = cached_entries(displayed)
 
             key = read(POLL_SECONDS)
 
@@ -482,6 +528,7 @@ def choose_keys(
                     displayed = found or displayed
                     selected = min(selected, len(displayed) - 1)
                     chosen.clear()
+                    cached = cached_entries(displayed)
                     status = note.strip()
 
                 elif not notices:
@@ -518,6 +565,7 @@ def choose_keys(
 
             elif key == REFRESH:
                 chosen.clear()
+                cached = cached_entries(displayed)
                 begin_refresh()
 
             elif key in ("q", ui.ESC):

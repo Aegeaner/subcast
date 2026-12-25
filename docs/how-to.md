@@ -158,13 +158,13 @@ subcast <url> --pick
 
 On a terminal the Rich episode list is key-driven: arrows or `j`/`k` move,
 Enter plays the highlighted entry, Space picks entries for playback, and `d`
-marks an entry to download into the cache with its subtitles. Press `r` to
-fetch the listing again; press `q` to go back. A selection can mix playback and
-download: marked entries are kept beside what you play, so Subcast says
-`Cached: <path>` when the media is in the cache and `Subtitles ready: <path>`
-when the transcript is made, each while the run goes on. A run that only
-downloads opens no player, and the episode list comes straight back while the
-item is cached in the background.
+marks an entry to download into the cache with its subtitles. An entry already
+in the cache is marked `✓`. Press `r` to fetch the listing again; press
+`q` to go back. A selection can mix playback and download: marked entries are
+kept beside what you play, so Subcast says `Cached: <path>` when the media is in
+the cache and `Subtitles ready: <path>` when the transcript is made, each while
+the run goes on. A run that only downloads opens no player, and the episode
+list comes straight back while the item is cached in the background.
 
 When input is not a terminal, type one number (`3`), several (`2,5-7`), `all`,
 or a `d` after a choice (`3d`) to mark it for download; Enter stops without

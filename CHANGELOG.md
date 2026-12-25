@@ -179,11 +179,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **A cached episode returns to its episode list while caching runs in the
-  background.** Marking entries to download in the episode list cached them
-  and then left the feed for the prompt. The list now comes straight back and
-  stays interactive while the queue works, with the latest cache message in
-  its status line, so another pick can be made without waiting for a
-  transcription. (`cli._run_once`, `picker.observing`)
+  background, and is marked as cached.** Marking entries to download in the
+  episode list cached them and then left the feed for the prompt. The list now
+  comes straight back, stays interactive while the queue works, marks entries
+  already in the cache with `✓`, and shows the latest cache message in its
+  status line, so another pick can be made without waiting for a transcription.
+  (`cli._run_once`, `picker.observing`, `picker.cached_entries`)
 
 - **Audio caching and transcription tolerate interruption and concurrency.**
   Cache artifacts are staged in a temporary file and renamed into place, so a

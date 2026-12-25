@@ -235,6 +235,7 @@ def test_key_picker_shows_the_latest_background_note(monkeypatch):
     """
 
     seen: list[str] = []
+    seen_cached: list[set[int]] = []
 
     class Screen:
         def __init__(self, render, console=None):
@@ -250,8 +251,9 @@ def test_key_picker_shows_the_latest_background_note(monkeypatch):
         def update(self):
             self.render()
 
-    def view(items, selected, chosen, status="", visible=None):
+    def view(items, selected, chosen, status="", visible=None, cached=None):
         seen.append(status)
+        seen_cached.append(set(cached or ()))
         return ""
 
     monkeypatch.setattr(picker.ui, "LiveScreen", Screen)
@@ -264,7 +266,10 @@ def test_key_picker_shows_the_latest_background_note(monkeypatch):
         ]
     )
 
-    with picker.observing(lambda: next(batches, [])):
+    with picker.observing(
+        lambda: next(batches, []),
+        cached=lambda item: item.key == "First",
+    ):
         picker.choose_keys(
             listing("First"),
             keys=pressed(None, None, ui.ENTER),
@@ -273,6 +278,82 @@ def test_key_picker_shows_the_latest_background_note(monkeypatch):
 
     assert "Resolving: an item" in seen
     assert "Cached: /tmp/item.mp3" in seen
+    assert {0} in seen_cached
+
+
+def test_a_cached_entry_is_marked_as_the_cache_work_lands(monkeypatch):
+    """
+    An entry already in the cache is marked when the menu opens, and the
+    mark appears when background work finishes and reports its line.
+    """
+
+    in_cache: list[bool] = [False]
+    seen_cached: list[set[int]] = []
+
+    class Screen:
+        def __init__(self, render, console=None):
+            self.render = render
+
+        def __enter__(self):
+            self.render()
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def update(self):
+            self.render()
+
+    def view(items, selected, chosen, status="", visible=None, cached=None):
+        seen_cached.append(set(cached or ()))
+        return ""
+
+    batches = iter([["    Subtitles ready: /tmp/item.srt"]])
+
+    def notes():
+        lines = next(batches, [])
+
+        if lines:
+            in_cache[0] = True
+
+        return lines
+
+    monkeypatch.setattr(picker.ui, "LiveScreen", Screen)
+    monkeypatch.setattr(picker.ui, "episode_view", view)
+
+    with picker.observing(
+        notes,
+        cached=lambda item: in_cache[0],
+    ):
+        picker.choose_keys(
+            listing("First"),
+            keys=pressed(None, ui.ENTER),
+            console=text_console(),
+        )
+
+    assert set() in seen_cached
+    assert {0} in seen_cached
+
+
+def test_an_episode_already_in_the_cache_is_marked():
+    console = Console(file=StringIO(), force_terminal=False, width=100)
+
+    console.print(
+        ui.episode_view(
+            listing("Cached first", "New second"),
+            0,
+            {},
+            cached={0},
+        )
+    )
+
+    lines = console.file.getvalue().splitlines()
+
+    cached_line = next(line for line in lines if "Cached first" in line)
+    new_line = next(line for line in lines if "New second" in line)
+
+    assert "✓" in cached_line
+    assert "✓" not in new_line
 
 
 def test_key_picker_refreshes_the_listing():

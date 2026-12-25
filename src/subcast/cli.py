@@ -1995,7 +1995,7 @@ def _run_once(
 
     while True:
         if browsing_now:
-            with picker.observing(caching.take_notes):
+            with picker.observing(caching.take_notes, has_transcript):
                 picks = picker.choose(
                     listed,
                     again,

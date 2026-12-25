@@ -150,7 +150,7 @@ is not swept, because a picker refreshes it from the source anyway.
 | `↑`/`↓`, `j`/`k` | Move the highlight. `Home` and `End` jump to the ends. |
 | `Enter` | Play the highlighted episode, or the selected set. |
 | `Space` | Toggle the highlighted entry in the selected set. |
-| `d` | Mark the highlighted episode for download into the cache with its subtitles. The list stays open and shows the latest cache message while the item is kept in the background. |
+| `d` | Mark the highlighted episode for download into the cache with its subtitles. The list stays open and shows the latest cache message while the item is kept in the background; entries already in the cache are marked `✓`. |
 | `r` | Refresh the listing. |
 | `q`, `Escape` | Leave the episode list and return to the prompt. |
 | `1`–`9` | Jump to that numbered entry. |

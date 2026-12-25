@@ -361,9 +361,10 @@ queue, one item at a time, instead of a thread per press.
   before it, so it belongs to a terminal that is watching one thing.
 - A marked pick from an episode list puts the list straight back up while the
   caching work runs in the background (`cli._run_once`). The picker drains the
-  queue's lines into its status line (`picker.observing`, `picker.take_notes`),
-  so the menu stays interactive and a download does not drop the browsing
-  context.
+  queue's lines into its status line and recomputes which entries the cache
+  holds (`picker.observing`, `picker.take_notes`, `picker.cached_entries`), so
+  the menu stays interactive, a newly cached entry is marked `✓`, and a
+  download does not drop the browsing context.
 - A job still running when a command ends outlives it in the shell, and only
   there. The queue belongs to the process (`caching.shared`), so a later
   command or the prompt says its lines. A command line waits for what it asked
