@@ -1,4 +1,4 @@
-"""The cached podcast episodes a run can list and play again."""
+"""The cached items a run can list, play and delete."""
 
 from __future__ import annotations
 
@@ -581,6 +581,117 @@ def test_a_resumed_or_played_entry_is_marked(
     assert "[" not in cached.format_line(1, found["fresh"])
 
 
+def test_deleting_a_played_entry_drops_every_file_it_left(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    A listened episode goes whole, whether it was played to the end or
+    left partway; an unplayed one is kept.
+    """
+
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(cache, "podcast", "finished", "Finished")
+    episode(cache, "podcast", "resumed", "Resumed")
+    episode(cache, "podcast", "fresh", "Fresh")
+
+    directory = cache / "podcast"
+
+    player.Positions(directory / "finished").mark_played()
+    player.Positions(directory / "resumed").update(754.0, 3600.0)
+
+    found = {entry.key: entry for entry in cached.entries()}
+
+    assert cached.drop(found["finished"]) is True
+    assert cached.drop(found["resumed"]) is True
+    assert cached.drop(found["fresh"]) is False
+
+    assert list(directory.glob("finished.*")) == []
+    assert list(directory.glob("resumed.*")) == []
+    assert (directory / "fresh.cues.json").exists()
+    assert (directory / "fresh.mp3").exists()
+    assert [entry.key for entry in cached.entries()] == ["fresh"]
+
+
+def test_pressing_d_deletes_a_played_entry_and_plays_what_is_left(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(
+        cache,
+        "podcast",
+        "finished",
+        "Finished",
+        published=PUBLISHED,
+    )
+    episode(
+        cache,
+        "podcast",
+        "fresh",
+        "Fresh",
+        published=PUBLISHED - 100,
+    )
+
+    directory = cache / "podcast"
+
+    player.Positions(directory / "finished").mark_played()
+
+    chosen = cached.choose_keys(
+        cached.entries(),
+        keys=pressed("d", ui.ENTER),
+        console=text_console(),
+        tell=lambda line: None,
+    )
+
+    assert chosen is not None
+    assert chosen.key == "fresh"
+    assert list(directory.glob("finished.*")) == []
+    assert (directory / "fresh.cues.json").exists()
+
+
+def test_pressing_d_on_an_unplayed_entry_keeps_it(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    cues = episode(cache, "podcast", "fresh", "Fresh")
+
+    chosen = cached.choose_keys(
+        cached.entries(),
+        keys=pressed("d", ui.ENTER),
+        console=text_console(),
+        tell=lambda line: None,
+    )
+
+    assert chosen is not None
+    assert chosen.key == "fresh"
+    assert cues.exists()
+
+
+def test_deleting_the_last_played_entry_ends_the_list(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    cues = episode(cache, "podcast", "only", "Only")
+    player.Positions(cache / "podcast" / "only").mark_played()
+
+    chosen = cached.choose_keys(
+        cached.entries(),
+        keys=pressed("d"),
+        console=text_console(),
+        tell=lambda line: None,
+    )
+
+    assert chosen is None
+    assert not cues.exists()
+
+
 def test_the_cached_screen_shows_the_show_and_play_state():
     console = text_console()
     rows = [
@@ -601,7 +712,8 @@ def test_the_cached_screen_shows_the_show_and_play_state():
     assert "Example Podcast" in written
     assert "Episode One" in written
     assert "played" in written
-    assert "Cached podcasts" in written
+    assert "Cached items" in written
+    assert "d delete played" in written
 
 
 def test_a_long_cached_title_stays_on_one_screen_row():

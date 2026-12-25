@@ -21,6 +21,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `cli.run_cached`, `meta.remember`, `player.Positions.played`,
   `shell.COMMANDS`, `sources.podcast.published_seconds`)
 
+- **Delete a played episode from `/cached`.** In the cached list, pressing
+  `d` deletes the highlighted episode from the cache, whether it was played to
+  the end or left partway, and keeps the list open on what is left. An unplayed
+  episode is kept. (`cached.was_played`, `cached.drop`, `retention.drop`)
+
 - **YouTube cookies and the challenge solver reach every extraction.**
   Subcast reads YouTube cookies from Brave by default, so an extraction does
   not fail with "Sign in to confirm you're not a bot" when Brave is signed in.

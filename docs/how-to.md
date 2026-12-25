@@ -342,7 +342,9 @@ highlighted episode, and press `q` or Escape to stop without playing anything.
 
 An episode played to the end is marked `played`; one left partway shows the
 position it resumes from. Both are dimmed so an unplayed episode is easy to
-spot. The episode you choose plays from the audio and subtitles in the cache and
+spot. An episode marked either way can be deleted, which removes its audio,
+transcript and the other files the cache holds for it; an unplayed episode is
+kept. The episode you choose plays from the audio and subtitles in the cache and
 resumes where you left it. The same list is on the command line as
 `subcast --cached`; only podcast sources are listed, and an item past its cache
 lifetime is left out.

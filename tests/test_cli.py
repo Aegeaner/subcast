@@ -1777,7 +1777,7 @@ def test_cached_says_so_when_the_cache_has_no_podcasts(
     )
 
     assert cli.run_cached(cli.parse_args(["--cached"])) == 0
-    assert "No cached podcasts." in capsys.readouterr().out
+    assert "No cached items." in capsys.readouterr().out
 
 
 def test_chapters_come_from_what_a_previous_run_left(monkeypatch, tmp_path):

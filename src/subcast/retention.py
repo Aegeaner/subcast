@@ -66,19 +66,54 @@ def sweep(
             if touched >= oldest:
                 continue
 
-            try:
-                for path in files:
-                    path.unlink(missing_ok=True)
-
-            # A file that will not go - a cache on a read-only mount, a
-            # directory somebody else owns - is left for the next run
-            # rather than reported: nothing a run does depends on it.
-            except OSError:
-                continue
-
-            dropped += 1
+            if _unlink(files):
+                dropped += 1
 
     return dropped
+
+
+def drop(
+    directory: Path,
+    key: str,
+) -> int:
+    """
+    Delete every file one item left in one source's directory, and answer
+    how many went.
+
+    An item goes whole or not at all: its transcript cannot be kept without
+    the audio it was heard from.
+    """
+
+    for item_key, files, _touched in items(directory):
+        if item_key == key:
+            return _unlink(files)
+
+    return 0
+
+
+def _unlink(
+    files: list[Path],
+) -> int:
+    """
+    Delete the files that can be deleted, and answer how many went.
+
+    A file that will not go - a cache on a read-only mount, a directory
+    somebody else owns - is left for the next run rather than reported:
+    nothing a run does depends on it.
+    """
+
+    gone = 0
+
+    for path in files:
+        try:
+            path.unlink(missing_ok=True)
+
+        except OSError:
+            continue
+
+        gone += 1
+
+    return gone
 
 
 def items(

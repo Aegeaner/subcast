@@ -288,7 +288,7 @@ def cached_view(
     status: str = "",
     visible: int | None = None,
 ) -> RenderableType:
-    """The renderable showing the cached podcasts and their play state."""
+    """The renderable showing the cached items and their play state."""
 
     table = Table(
         show_header=False,
@@ -349,7 +349,7 @@ def cached_view(
         )
 
     if not rows:
-        body: RenderableType = Text("No cached podcasts.", style="yellow")
+        body: RenderableType = Text("No cached items.", style="yellow")
 
     else:
         body = table
@@ -357,7 +357,7 @@ def cached_view(
     parts: list[RenderableType] = [
         Panel(
             body,
-            title="Cached podcasts",
+            title="Cached items",
             title_align="left",
             border_style="cyan",
         )
@@ -368,7 +368,7 @@ def cached_view(
 
     parts.append(
         Text(
-            "↑/↓ or j/k move · Enter play · q back",
+            "↑/↓ or j/k move · Enter play · d delete played · q back",
             style="dim",
             no_wrap=True,
             overflow="ellipsis",

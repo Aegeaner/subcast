@@ -166,8 +166,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--cached",
         action="store_true",
         help=(
-            "List cached podcast episodes whose cache lifetime has not "
-            "expired, and play one you choose."
+            "List cached items whose cache lifetime has not expired, and "
+            "play or delete one you choose."
         ),
     )
 
@@ -573,7 +573,7 @@ def run_cached(
     ask: Callable[[str], str] | None = None,
 ) -> int:
     """
-    List the podcast episodes the cache still holds, and play the one
+    List the items the cache still holds, and play or delete the one
     chosen.
 
     A cached episode is played from its cached audio and transcript under

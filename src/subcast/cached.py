@@ -1,10 +1,11 @@
-"""The podcast episodes the cache holds, and picking one to play again.
+"""The cached items the cache holds, and picking one to play or delete.
 
-A cached episode is the audio and transcript a run kept for it, plus the
-metadata that says what it is: the show it belongs to and the date its feed
-published it. Retention measures an item's lifetime by the newest file it
-left, so an entry that is still here and has not reached the retention
-cutoff is one that the next run would not drop.
+A cached item is the audio and transcript a run kept for it, plus the
+metadata that says what it is: its title, the show or programme it belongs
+to, and the date its feed published it when a feed states one. Retention
+measures an item's lifetime by the newest file it left, so an entry that is
+still here and has not reached the retention cutoff is one that the next
+run would not drop.
 """
 
 from __future__ import annotations
@@ -35,6 +36,11 @@ POLL_SECONDS = 0.25
 RESUME = "resume"
 PLAYED = "played"
 
+# The key that deletes a played entry's files from the cache.
+DELETE = "d"
+
+ONLY_PLAYED = "    Only played episodes can be deleted."
+
 # Path parts that name the site's own structure rather than a show.
 NOT_NAMES = frozenset(
     {
@@ -63,7 +69,7 @@ COMPLAINT = "    ?"
 
 UNKNOWN_DATE = "—"
 
-NO_ENTRIES = "    No cached podcasts."
+NO_ENTRIES = "    No cached items."
 
 NOTHING_CHOSEN = "    Nothing chosen."
 
@@ -71,7 +77,7 @@ NOTHING_CHOSEN = "    Nothing chosen."
 @dataclass(frozen=True)
 class Entry:
     """
-    One cached podcast episode, with what the cache recorded about it.
+    One cached item, with what the cache recorded about it.
     """
 
     source: str
@@ -536,6 +542,40 @@ def date_text(
     ).strftime("%Y-%m-%d")
 
 
+def was_played(
+    entry: Entry,
+) -> bool:
+    """
+    Whether an entry has been played at all: to the end or left partway.
+    """
+
+    return entry.played or bool(entry.resume and entry.resume > 0)
+
+
+def drop(
+    entry: Entry,
+) -> bool:
+    """
+    Delete every file the cache holds for an entry, and answer whether any
+    went.
+
+    Only an entry that was played, to the end or left partway, may go:
+    the key screen offers deletion to drop listened episodes, and an
+    unplayed one is not lost to a stray keypress.
+    """
+
+    if not was_played(entry):
+        return False
+
+    return (
+        retention.drop(
+            config.cache_dir(entry.source),
+            entry.key,
+        )
+        > 0
+    )
+
+
 def state_text(
     entry: Entry,
 ) -> str:
@@ -558,7 +598,7 @@ def format_line(
     entry: Entry,
 ) -> str:
     """
-    One row of the cached list: its date, the podcast it belongs to, its
+    One row of the cached list: its date, the show it belongs to, its
     title and whether it has been played.
     """
 
@@ -676,15 +716,19 @@ def choose_keys(
     Choose a cached episode from the arrow-key screen.
 
     Up and Down (or j/k) move the highlight; Enter plays the highlighted
-    episode. Home and End jump to either end, a digit jumps to that entry,
-    and `q`, Escape or Ctrl-C leaves the list. Ctrl-C raises to the caller
-    so the shell can return to its prompt.
+    episode, and `d` deletes a played episode from the cache, whether it
+    was played to the end or left partway. Home and End jump to either
+    end, a digit jumps to that entry, and `q`, Escape or Ctrl-C leaves the
+    list. Ctrl-C raises to the caller so the shell can return to its
+    prompt.
     """
 
     if not found:
         return None
 
+    found = list(found)
     selected = 0
+    status = ""
     screen_console = console or Console()
 
     def render():
@@ -693,6 +737,7 @@ def choose_keys(
         return ui.cached_view(
             _rows(found),
             selected,
+            status=status,
             visible=rows,
         )
 
@@ -725,6 +770,26 @@ def choose_keys(
 
             elif key == ui.ENTER:
                 return found[selected]
+
+            elif key == DELETE:
+                entry = found[selected]
+
+                if not was_played(entry):
+                    status = ONLY_PLAYED
+
+                elif drop(entry):
+                    del found[selected]
+
+                    if not found:
+                        tell("")
+
+                        return None
+
+                    selected = min(selected, len(found) - 1)
+                    status = f"    Deleted: {entry.title}"
+
+                else:
+                    status = f"    Could not delete: {entry.title}"
 
             elif key.isdigit():
                 number = int(key)

@@ -223,6 +223,7 @@ only keeps something hands the prompt straight back while the work goes on.
 The list names each cached episode's podcast, publish date and title, marks the
 ones already played or left partway, and plays the episode you choose with the
 arrow keys from its cached audio and subtitles, resuming where you left it.
+Press `d` on a played episode to delete its cached files.
 
 ## Documentation
 
