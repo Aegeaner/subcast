@@ -1043,8 +1043,15 @@ def resolve_item(
     buys only metadata: mpv is handed the page URL and asks yt-dlp for the
     stream itself, and the captions, chapters and length are on disk from
     last time. Sources whose stream URL has to be found first - RTÉ - are
-    always resolved, since there is nothing to play without it.
+    always resolved, since there is nothing to play without it - unless
+    the item is a cached one (`Media.cached`), whose audio and transcript
+    are already the files playback uses.
     """
+
+    if item.cached:
+        say("    Using the cached audio and transcript.")
+
+        return item
 
     if item.stream and has_transcript(item) and meta.fresh(item):
         say("    Using the cached transcript; not asking YouTube again.")
@@ -1443,6 +1450,15 @@ def playback_url(
     (`StreamedWhilePlaying`) belong to the stream.
     """
 
+    if media.cached:
+        cached = find_cached_audio(
+            cache_dir(media.source),
+            media.key,
+        )
+
+        if cached is not None:
+            return str(cached)
+
     if subtitles is None or media.stream:
         return media.url
 
@@ -1500,9 +1516,13 @@ def play_item(
     # mpv logs its whole track list every time it reads the file again.
     reloading = hears_the_audio(media, args)
 
-    streams = meta.streams(
-        media,
-        None if audio else args.quality,
+    streams = (
+        None
+        if media.cached
+        else meta.streams(
+            media,
+            None if audio else args.quality,
+        )
     )
 
     target = playback_url(

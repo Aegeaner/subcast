@@ -132,13 +132,13 @@ def test_an_item_past_its_cache_lifetime_is_not_listed(
     assert [entry.key for entry in cached.entries()] == ["fresh"]
 
 
-def test_only_podcast_sources_are_listed(
+def test_cached_items_from_every_known_source_are_listed(
     monkeypatch,
     tmp_path: Path,
 ):
     """
-    The cache also holds radio programmes and videos; those are not
-    podcasts and do not belong in this list.
+    An item kept with `d` belongs in the list whatever source it came
+    from; a directory that is not a source is not an item's.
     """
 
     cache = in_cache(monkeypatch, tmp_path)
@@ -161,8 +161,14 @@ def test_only_podcast_sources_are_listed(
         "three",
         "A video",
     )
+    episode(
+        cache,
+        "mystery",
+        "four",
+        "None of the sources",
+    )
 
-    assert [entry.key for entry in cached.entries()] == ["one"]
+    assert {entry.key for entry in cached.entries()} == {"one", "two", "three"}
 
 
 def test_entries_are_ordered_by_publish_date_newest_first(
@@ -267,9 +273,42 @@ def test_a_cached_entry_plays_as_audio_under_the_same_key(
     assert media.key == "clip-1"
     assert media.kind == "audio"
     assert media.stream is False
+    assert media.cached is True
     assert media.duration == 300.0
     assert media.show == "Example Podcast"
     assert media.published == PUBLISHED
+
+
+def test_a_cached_entry_carries_the_segments_a_previous_run_placed(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(
+        cache,
+        "rte",
+        "clip-1",
+        "Episode One",
+    )
+
+    (cache / "rte" / "clip-1.segments.json").write_text(
+        (
+            '[{"start": 10.0, "end": 30.0, "title": "First"}, '
+            '{"start": 30.0, "end": 60.0, "title": "Second"}]'
+        ),
+        encoding="utf-8",
+    )
+
+    media = cached.entries()[0].media()
+
+    assert media.cached is True
+    assert [
+        (segment.title, segment.start, segment.duration) for segment in media.segments
+    ] == [
+        ("First", 10.0, 20.0),
+        ("Second", 30.0, 30.0),
+    ]
 
 
 def test_the_chosen_number_is_the_entry_and_nothing_else():

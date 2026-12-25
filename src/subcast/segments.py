@@ -212,7 +212,7 @@ def place(
                 )
             )
 
-        return placed, True
+        return placed, True, False
 
     clips = [
         (

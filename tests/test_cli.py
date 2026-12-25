@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import threading
 import time
 from dataclasses import replace
@@ -1761,6 +1762,78 @@ def test_cached_plays_the_chosen_item_and_resumes_its_position(
         ).start
         == 754.0
     )
+
+
+def test_a_cached_item_plays_its_own_audio_and_segments_without_resolving(
+    monkeypatch,
+    tmp_path,
+    capsys,
+):
+    """
+    A cached item's stored URL can be an expired stream link, not the page
+    the source resolves; playback uses the files on disk and asks the
+    source nothing, keeping the segments the transcript was aligned to.
+    """
+
+    in_cache(monkeypatch, tmp_path)
+
+    cache = tmp_path / "cache" / "rte"
+
+    cache.mkdir(parents=True)
+
+    cues = cache / "clip-1.cues.json"
+
+    cues.write_text("[]", encoding="utf-8")
+    (cache / "clip-1.mp3").write_bytes(b"audio")
+    (cache / "clip-1.segments.json").write_text(
+        json.dumps(
+            [
+                {"start": 0.0, "end": 60.0, "title": "First"},
+                {"start": 60.0, "end": 120.0, "title": "Second"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    cli.meta.remember(
+        Media(
+            source="rte",
+            key="clip-1",
+            title="Episode One",
+            url="https://stream.example/clip-1.mp3",
+            kind="audio",
+            duration=120.0,
+            stream=False,
+        )
+    )
+
+    monkeypatch.setattr(
+        rte.SOURCE,
+        "resolve",
+        lambda media: pytest.fail("resolved a cached item"),
+    )
+    monkeypatch.setattr(
+        "subcast.subtitles.media_duration",
+        lambda path: 120.0,
+    )
+
+    status = cli.run_cached(
+        cli.parse_args(["--cached", "--no-play"]),
+        ask=lambda prompt: "1",
+    )
+
+    assert status == 0
+
+    output = capsys.readouterr().out
+
+    assert "Resolving:" not in output
+    assert "Using the cached audio and transcript." in output
+    assert "Reusing transcript" in output
+    assert (cache / "clip-1.srt").exists()
+
+    segments = json.loads((cache / "clip-1.segments.json").read_text(encoding="utf-8"))
+
+    assert [segment["title"] for segment in segments] == ["First", "Second"]
 
 
 def test_cached_says_so_when_the_cache_has_no_podcasts(

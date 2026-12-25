@@ -24,8 +24,8 @@ from rich.console import Console
 
 from . import config, meta, player, retention, sources, ui
 from .captionbar import clock
-from .sources import Media
-from .sources.podcast import FeedSource
+from .media import find_cached_audio
+from .sources import Media, Segment
 
 PROMPT = "Play which? [number, Enter to stop] "
 
@@ -93,9 +93,12 @@ class Entry:
 
     def media(self) -> Media:
         """
-        The item as playback needs it: audio already in the cache, and a
-        position file under the same key.
+        The item as playback needs it: audio already in the cache, the
+        placed segments a replay renders again, and a position file under
+        the same key.
         """
+
+        directory = config.cache_dir(self.source)
 
         return Media(
             source=self.source,
@@ -107,21 +110,73 @@ class Entry:
             stream=False,
             show=self.show,
             published=self.published,
+            segments=_cached_segments(directory, self.key),
+            cached=find_cached_audio(directory, self.key) is not None,
         )
+
+
+def _cached_segments(
+    directory: Path,
+    key: str,
+) -> tuple[Segment, ...]:
+    """
+    The placed segments a previous run saved for an item, as the segments
+    a replay renders again.
+
+    They are already aligned to the transcript, so their starts are exact
+    and the render keeps them where they are rather than placing them a
+    second time from metadata the cache no longer holds.
+    """
+
+    path = directory / f"{key}.segments.json"
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+
+    except (OSError, ValueError):
+        return ()
+
+    if not isinstance(raw, list):
+        return ()
+
+    found: list[Segment] = []
+
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+
+        start = item.get("start")
+        end = item.get("end")
+        title = item.get("title")
+
+        if not (
+            isinstance(start, (int, float))
+            and isinstance(end, (int, float))
+            and isinstance(title, str)
+        ):
+            continue
+
+        found.append(
+            Segment(
+                title=title,
+                start=float(start),
+                duration=max(0.0, float(end) - float(start)),
+            )
+        )
+
+    return tuple(found)
 
 
 def entries(
     days: float | None = None,
 ) -> list[Entry]:
     """
-    The cached podcast episodes whose cache lifetime has not expired,
-    newest first.
+    The cached items whose cache lifetime has not expired, newest first.
 
-    Only sources whose listings are podcast feeds are looked at: the cache
-    also holds RTÉ programmes, BBC audio and YouTube videos, and those are
-    not podcasts. An item counts as cached when its transcript is on disk,
-    because that is the file a replay reuses; its metadata is what names the
-    show and the publish date.
+    Every source the cache knows is looked at, so an episode kept with `d`
+    is listed whatever source it came from. An item counts as cached when
+    its transcript is on disk, because that is the file a replay reuses;
+    its metadata is what names the show and the publish date.
     """
 
     oldest = retention.cutoff(days)
@@ -135,7 +190,7 @@ def entries(
         return []
 
     for directory in directories:
-        if not directory.is_dir() or not _is_podcast_source(directory.name):
+        if not directory.is_dir() or _source_for(directory.name) is None:
             continue
 
         listings = _listings(directory)
@@ -172,19 +227,6 @@ def entries(
     )
 
     return found
-
-
-def _is_podcast_source(
-    name: str,
-) -> bool:
-    """
-    Whether a cache directory belongs to a source that lists podcast feeds.
-    """
-
-    return isinstance(
-        sources.by_name(name),
-        FeedSource,
-    )
 
 
 def _with_play_state(

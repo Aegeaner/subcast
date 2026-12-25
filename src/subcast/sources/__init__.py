@@ -120,6 +120,11 @@ class Media:
     show: str = ""
     published: float | None = None
 
+    # An item whose audio and transcript are already in the cache
+    # (`cached.Entry.media`): playback uses them and does not resolve the
+    # item again, which a stored stream URL could not answer anyway.
+    cached: bool = False
+
     @property
     def is_audio(self) -> bool:
         return self.kind == "audio"

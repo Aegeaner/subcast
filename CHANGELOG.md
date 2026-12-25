@@ -8,18 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **`/cached` lists and plays cached podcast episodes.** The shell command
-  lists podcast episodes whose cache lifetime has not expired, names the podcast
-  and publish date of each, and lets you choose one with the arrow keys or
-  `j`/`k`, playing it from its cached audio and subtitles with the saved
-  position resumed. An episode played to the end is marked `played`, and one
-  left partway shows the position it resumes from. A cache that predates
-  recorded show metadata is named through its kept listing. The same list is
-  `--cached` on the command line. Podcast feeds now keep their channel title
-  and `pubDate` on items, cached item metadata records both, and listings keep
-  them between runs. (`cached.entries`, `cached.choose`, `cached.choose_keys`,
-  `cli.run_cached`, `meta.remember`, `player.Positions.played`,
-  `shell.COMMANDS`, `sources.podcast.published_seconds`)
+- **`/cached` lists and plays cached episodes.** The shell command lists
+  cached episodes from every source whose cache lifetime has not expired,
+  names the show and publish date of each when known, and lets you choose one
+  with the arrow keys or `j`/`k`, playing it from its cached audio and
+  subtitles with the saved position resumed, without resolving the source
+  again and keeping the segments a previous run placed. An episode played to
+  the end is marked `played`, and one left partway shows the position it
+  resumes from. A cache that predates recorded show metadata is named through
+  its kept listing. The same list is `--cached` on the command line. Podcast
+  feeds now keep their channel title and `pubDate` on items, cached item
+  metadata records both, and listings keep them between runs. (`cached.entries`,
+  `cached.choose`,
+  `cached.choose_keys`, `cli.run_cached`, `meta.remember`,
+  `player.Positions.played`, `shell.COMMANDS`,
+  `sources.podcast.published_seconds`)
 
 - **Delete a played episode from `/cached`.** In the cached list, pressing
   `d` deletes the highlighted episode from the cache, whether it was played to
