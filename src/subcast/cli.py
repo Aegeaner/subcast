@@ -1995,10 +1995,11 @@ def _run_once(
 
     while True:
         if browsing_now:
-            picks = picker.choose(
-                listed,
-                again,
-            )
+            with picker.observing(caching.take_notes):
+                picks = picker.choose(
+                    listed,
+                    again,
+                )
 
             if not picks:
                 print(
@@ -2031,14 +2032,10 @@ def _run_once(
 
             if not chosen_items:
                 # A picker choice that only marked entries to keep has
-                # nothing to play, but it is still in the middle of the
-                # feed: let the work land so its lines are said here,
-                # then put the episode list back up for another pick.
-                # Ctrl-C stops the wait and returns to the list, the same
-                # way it stops playback; the queue keeps working.
-                with suppress(KeyboardInterrupt):
-                    cache_notes(caching)
-
+                # nothing to play, and the queue works in the background:
+                # put the episode list straight back up, with the menu
+                # draining the queue's lines into its status line, so the
+                # user can pick another item while the cache work goes on.
                 print(flush=True)
 
                 continue

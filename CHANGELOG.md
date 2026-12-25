@@ -178,11 +178,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A cached episode returns to its episode list.** Marking entries to
-  download in the episode list cached them and then left the feed for the
-  prompt. The list now waits for the marked work, says its lines, and comes
-  back for another pick, in the shell and on the command line alike. Ctrl-C
-  stops the wait and leaves the queue working. (`cli._run_once`)
+- **A cached episode returns to its episode list while caching runs in the
+  background.** Marking entries to download in the episode list cached them
+  and then left the feed for the prompt. The list now comes straight back and
+  stays interactive while the queue works, with the latest cache message in
+  its status line, so another pick can be made without waiting for a
+  transcription. (`cli._run_once`, `picker.observing`)
 
 - **Audio caching and transcription tolerate interruption and concurrency.**
   Cache artifacts are staged in a temporary file and renamed into place, so a

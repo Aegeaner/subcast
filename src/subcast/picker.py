@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import select
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from rich.console import Console
 
@@ -32,6 +34,46 @@ TOO_SOON = "    Nothing to refresh: this listing was just fetched."
 # enough that a refresh landing mid-question is noticed, long enough that
 # waiting costs nothing.
 POLL_SECONDS = 0.25
+
+# What a background job has to say while the menu owns the terminal. The
+# queue's lines cannot be printed from the worker without landing in the
+# middle of the screen, so the caller lends the picker a way to take them and
+# the menu says the latest one in its status line.
+_NOTES: ContextVar[Callable[[], list[str]] | None] = ContextVar(
+    "subcast-picker-notes",
+    default=None,
+)
+
+
+@contextmanager
+def observing(
+    notes: Callable[[], list[str]],
+) -> Iterator[None]:
+    """
+    Drain `notes` into the menu's status line while the picker is open.
+
+    Context-local so the picker's call shape stays the same for every caller,
+    including tests that replace it, while the run with a cache queue hands
+    it the queue's `take_notes`.
+    """
+
+    token = _NOTES.set(notes)
+
+    try:
+        yield
+
+    finally:
+        _NOTES.reset(token)
+
+
+def take_notes() -> list[str]:
+    """
+    What the background job has said since the menu last looked.
+    """
+
+    source = _NOTES.get()
+
+    return source() if source is not None else []
 
 
 def listing_line(
@@ -328,12 +370,19 @@ def choose(
 
         while answer is None:
             current, found, note = collect(current)
+            notices = take_notes()
 
-            if note is not None:
+            if note is not None or notices:
                 screen.take_back()
-                screen.line(note)
 
-                displayed = found or displayed
+                if found:
+                    displayed = found
+
+                for notice in notices:
+                    screen.line(notice)
+
+                if note is not None:
+                    screen.line(note)
 
                 screen.listing(displayed)
 
@@ -419,18 +468,24 @@ def choose_keys(
 
     with ui.key_reader(keys) as read, ui.LiveScreen(render, screen_console) as screen:
         while True:
+            notices = take_notes()
+
+            if notices:
+                status = notices[-1].strip()
+
             key = read(POLL_SECONDS)
 
             if key is None:
                 current, found, note = collect(current)
 
-                if note is None:
-                    continue
+                if note is not None:
+                    displayed = found or displayed
+                    selected = min(selected, len(displayed) - 1)
+                    chosen.clear()
+                    status = note.strip()
 
-                displayed = found or displayed
-                selected = min(selected, len(displayed) - 1)
-                chosen.clear()
-                status = note.strip()
+                elif not notices:
+                    continue
 
             elif key == ui.CTRL_C:
                 raise KeyboardInterrupt

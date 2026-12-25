@@ -246,7 +246,14 @@ def episode_view(
     ]
 
     if status:
-        parts.append(Text(status, style="yellow"))
+        parts.append(
+            Text(
+                status,
+                style="yellow",
+                no_wrap=True,
+                overflow="ellipsis",
+            )
+        )
 
     picked = ", ".join(
         f"{index + 1}{'d' if download else ''}"

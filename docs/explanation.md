@@ -359,9 +359,11 @@ queue, one item at a time, instead of a thread per press.
   by the shell over the prompt, or by a run that is waiting for the work itself.
   That is why a percentage is not among them - a progress line replaces the one
   before it, so it belongs to a terminal that is watching one thing.
-- A marked pick from an episode list waits for its caching work in the list and
-  then shows the list again (`cli._run_once`), so a download does not drop the
-  browsing context.
+- A marked pick from an episode list puts the list straight back up while the
+  caching work runs in the background (`cli._run_once`). The picker drains the
+  queue's lines into its status line (`picker.observing`, `picker.take_notes`),
+  so the menu stays interactive and a download does not drop the browsing
+  context.
 - A job still running when a command ends outlives it in the shell, and only
   there. The queue belongs to the process (`caching.shared`), so a later
   command or the prompt says its lines. A command line waits for what it asked

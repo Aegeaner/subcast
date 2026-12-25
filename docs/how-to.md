@@ -163,8 +163,8 @@ fetch the listing again; press `q` to go back. A selection can mix playback and
 download: marked entries are kept beside what you play, so Subcast says
 `Cached: <path>` when the media is in the cache and `Subtitles ready: <path>`
 when the transcript is made, each while the run goes on. A run that only
-downloads opens no player, and the episode list comes back once the item is
-cached.
+downloads opens no player, and the episode list comes straight back while the
+item is cached in the background.
 
 When input is not a terminal, type one number (`3`), several (`2,5-7`), `all`,
 or a `d` after a choice (`3d`) to mark it for download; Enter stops without
@@ -319,10 +319,11 @@ subcast  # or run `subcast` with no arguments
 Play which? [...] 1d
 ```
 
-The same episode list comes back once the item is downloaded and heard, so you
-can pick another. Press `q` to return to the prompt. An item still being kept
-when you leave a command finishes in the background, and the shell says its
-lines over the prompt as they land.
+The same episode list comes back at once and stays interactive while the item
+is downloaded and heard in the background; its status line shows the latest
+cache message. Pick another entry or press `q` to return to the prompt. An item
+still being kept when you leave a command finishes in the background, and the
+shell says its lines over the prompt as they land.
 
 The transcript is cached, so a later run reuses it rather than hearing the item
 again. The work waits its turn behind whatever else the shell is keeping: items

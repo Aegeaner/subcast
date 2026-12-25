@@ -820,10 +820,9 @@ def test_a_caching_that_goes_wrong_is_reported_and_the_queue_goes_on(
 def test_a_marked_entry_is_cached_and_not_played(monkeypatch, tmp_path):
     """
     A listing choice with a `d` after it asks for the entry to be kept
-    rather than watched: the run caches it, waits for it to land so its
-    lines can be said, opens no player, and puts the episode list back up
-    for another pick - which is what downloading an episode to listen to
-    later means.
+    rather than watched: the run queues it, puts the episode list straight
+    back up while the cache work runs in the background, opens no player,
+    and waits only when the run itself ends.
     """
 
     in_config_dir(monkeypatch, tmp_path)
@@ -832,6 +831,8 @@ def test_a_marked_entry_is_cached_and_not_played(monkeypatch, tmp_path):
     item = replace(media(), key="one", title="The first")
     shown: list[list[str]] = []
     order: list[str] = []
+    started = threading.Event()
+    release = threading.Event()
 
     monkeypatch.setattr(
         cli,
@@ -851,6 +852,11 @@ def test_a_marked_entry_is_cached_and_not_played(monkeypatch, tmp_path):
         if len(shown) == 1:
             return [(item, True)]
 
+        assert started.wait(timeout=5)
+
+        order.append("menu while caching")
+        release.set()
+
         return []
 
     monkeypatch.setattr(cli.picker, "choose", choose)
@@ -863,6 +869,8 @@ def test_a_marked_entry_is_cached_and_not_played(monkeypatch, tmp_path):
     cached: list[str] = []
 
     def cache(chosen, args):
+        started.set()
+        release.wait(timeout=5)
         cached.append(chosen.key)
         order.append("cached")
 
@@ -876,20 +884,24 @@ def test_a_marked_entry_is_cached_and_not_played(monkeypatch, tmp_path):
     assert cli.run_once(cli.parse_args(["--feed", "rhs"])) == 0
     assert cached == ["one"]
 
-    # the same episode list comes back once the item is cached
+    # the list was back up before the item finished caching
     assert shown == [["one"], ["one"]]
-    assert order == ["menu", "cached", "menu"]
+    assert order == [
+        "menu",
+        "menu",
+        "menu while caching",
+        "cached",
+    ]
 
 
-def test_a_shell_marked_entry_returns_to_the_episode_list_after_caching(
+def test_a_shell_marked_entry_returns_to_the_list_without_waiting(
     monkeypatch,
     tmp_path,
-    capsys,
 ):
     """
-    Even in the shell, a marked choice from the episode list keeps that list
-    open until the work lands and then shows it again, rather than dropping
-    to the prompt while the item is still being kept.
+    In the shell, the episode list comes back at once while the item is
+    cached in the background. The command does not wait for the work; the
+    shell keeps the queue alive and says its lines when they land.
     """
 
     in_config_dir(monkeypatch, tmp_path)
@@ -909,8 +921,9 @@ def test_a_shell_marked_entry_returns_to_the_episode_list_after_caching(
     )
 
     release = threading.Event()
+    started = threading.Event()
     finished = threading.Event()
-    menu_after_cache: list[bool] = []
+    menu_before_finish: list[bool] = []
     asked = 0
 
     def choose(items, again):
@@ -921,7 +934,9 @@ def test_a_shell_marked_entry_returns_to_the_episode_list_after_caching(
         if asked == 1:
             return [(item, True)]
 
-        menu_after_cache.append(finished.is_set())
+        assert started.wait(timeout=5)
+
+        menu_before_finish.append(not finished.is_set())
 
         return []
 
@@ -933,6 +948,7 @@ def test_a_shell_marked_entry_returns_to_the_episode_list_after_caching(
     )
 
     def cache(chosen, args):
+        started.set()
         release.wait(timeout=5)
         finished.set()
         background.say("    Cached: (test)")
@@ -945,27 +961,27 @@ def test_a_shell_marked_entry_returns_to_the_episode_list_after_caching(
     )
 
     jobs = cli.Caching()
-    timer = threading.Timer(0.05, release.set)
-    timer.start()
 
-    try:
-        assert (
-            cli.run_once(
-                cli.parse_args(["--feed", "rhs"]),
-                jobs,
-                wait_for_caching=False,
-            )
-            == 0
+    assert (
+        cli.run_once(
+            cli.parse_args(["--feed", "rhs"]),
+            jobs,
+            wait_for_caching=False,
         )
+        == 0
+    )
 
-    finally:
-        timer.cancel()
-        release.set()
+    # the list returned while the item was still being cached
+    assert menu_before_finish == [True]
+    assert not finished.is_set()
+    assert not jobs.done_yet()
 
-    assert menu_after_cache == [True]
-    assert jobs.done_yet()
-    assert jobs.take_notes() == []
-    assert "Cached: (test)" in capsys.readouterr().out
+    release.set()
+
+    assert finished.wait(timeout=5)
+    jobs.wait(5)
+
+    assert jobs.take_notes() == ["    Cached: (test)"]
 
 
 def test_a_marked_entry_is_kept_beside_what_plays(

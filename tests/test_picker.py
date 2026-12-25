@@ -228,6 +228,53 @@ def test_key_picker_returns_nothing_on_q_and_leaves_on_ctrl_c():
         )
 
 
+def test_key_picker_shows_the_latest_background_note(monkeypatch):
+    """
+    A cache job runs behind the menu, so its lines cannot be printed from
+    the worker: the menu drains them into its status line instead.
+    """
+
+    seen: list[str] = []
+
+    class Screen:
+        def __init__(self, render, console=None):
+            self.render = render
+
+        def __enter__(self):
+            self.render()
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def update(self):
+            self.render()
+
+    def view(items, selected, chosen, status="", visible=None):
+        seen.append(status)
+        return ""
+
+    monkeypatch.setattr(picker.ui, "LiveScreen", Screen)
+    monkeypatch.setattr(picker.ui, "episode_view", view)
+
+    batches = iter(
+        [
+            ["    Resolving: an item"],
+            ["    Cached: /tmp/item.mp3"],
+        ]
+    )
+
+    with picker.observing(lambda: next(batches, [])):
+        picker.choose_keys(
+            listing("First"),
+            keys=pressed(None, None, ui.ENTER),
+            console=text_console(),
+        )
+
+    assert "Resolving: an item" in seen
+    assert "Cached: /tmp/item.mp3" in seen
+
+
 def test_key_picker_refreshes_the_listing():
     chosen = picker.choose_keys(
         listing("Old first"),
