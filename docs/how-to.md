@@ -335,20 +335,17 @@ starting it twice.
 
 ## Play a cached podcast episode
 
-In the shell, `/cached` lists the cached podcast episodes that are still inside
-the cache lifetime, with the podcast and publish date of each:
+In the shell, `/cached` opens the cached podcast episodes that are still inside
+the cache lifetime, with the podcast, publish date and play state of each. Move
+with the up and down arrow keys or `j` and `k`, press Enter to play the
+highlighted episode, and press `q` or Escape to stop without playing anything.
 
-```
-subcast> /cached
-    1. 2026-09-19  Example Podcast — Episode One
-    2. 2026-09-18  Another Podcast — Episode Two
-Play which? [number, Enter to stop] 1
-```
-
-The episode you choose plays from the audio and subtitles in the cache and
-resumes where you left it. Enter or `q` at the prompt stops without playing
-anything. The same list is on the command line as `subcast --cached`; only
-podcast sources are listed, and an item past its cache lifetime is left out.
+An episode played to the end is marked `played`; one left partway shows the
+position it resumes from. Both are dimmed so an unplayed episode is easy to
+spot. The episode you choose plays from the audio and subtitles in the cache and
+resumes where you left it. The same list is on the command line as
+`subcast --cached`; only podcast sources are listed, and an item past its cache
+lifetime is left out.
 
 ## Resume or start over
 

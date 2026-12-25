@@ -34,9 +34,7 @@ and is dropped.
 
 from __future__ import annotations
 
-import os
 import shutil
-import signal
 import subprocess
 import tempfile
 import threading
@@ -379,32 +377,6 @@ def placed(
     """
 
     return [(start + offset, end + offset, text) for start, end, text in cues]
-
-
-def stop_process(
-    process: subprocess.Popen,
-) -> None:
-    """
-    End a process and whatever it was writing through.
-    """
-
-    if process.poll() is not None:
-        return
-
-    try:
-        os.killpg(
-            os.getpgid(process.pid),
-            signal.SIGTERM,
-        )
-
-    except OSError:
-        process.terminate()
-
-    try:
-        process.wait(timeout=STOP_SECONDS)
-
-    except subprocess.TimeoutExpired:
-        process.kill()
 
 
 class Capture:

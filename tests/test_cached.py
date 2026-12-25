@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 import time
+from io import StringIO
 from pathlib import Path
 
-from subcast import cached, config, listing, meta
+import pytest
+from rich.console import Console
+
+from subcast import cached, config, listing, meta, player, ui
 from subcast.sources import Media
 
 PUBLISHED = 1789812000.0
@@ -360,3 +364,262 @@ def test_an_entry_with_no_publish_date_says_so():
     )
 
     assert cached.UNKNOWN_DATE in cached.format_line(1, entry)
+
+
+def sample(
+    *keys: str,
+) -> list[cached.Entry]:
+    return [
+        cached.Entry(
+            source="podcast",
+            key=key,
+            title=f"Episode {key}",
+            show="Example Podcast",
+            published=PUBLISHED,
+            duration=120.0,
+            url="",
+            touched=0.0,
+        )
+        for key in keys
+    ]
+
+
+def pressed(*keys: str) -> ui.KeyReader:
+    replies = iter(keys)
+
+    def read(timeout=None) -> str | None:
+        try:
+            return next(replies)
+        except StopIteration:
+            return "q"
+
+    return read
+
+
+def text_console() -> Console:
+    return Console(file=StringIO(), force_terminal=False, width=120)
+
+
+def test_key_choice_plays_the_highlighted_episode():
+    chosen = cached.choose_keys(
+        sample("one", "two"),
+        keys=pressed(ui.DOWN, ui.ENTER),
+        console=text_console(),
+        tell=lambda line: None,
+    )
+
+    assert chosen is not None
+    assert chosen.key == "two"
+
+
+def test_key_choice_returns_nothing_on_q_and_leaves_on_ctrl_c():
+    assert (
+        cached.choose_keys(
+            sample("one"),
+            keys=pressed("q"),
+            console=text_console(),
+            tell=lambda line: None,
+        )
+        is None
+    )
+
+    def interrupt(timeout=None):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        cached.choose_keys(
+            sample("one"),
+            keys=interrupt,
+            console=text_console(),
+            tell=lambda line: None,
+        )
+
+
+def test_choose_uses_the_key_screen_when_keys_are_given():
+    chosen = cached.choose(
+        sample("one", "two"),
+        keys=pressed(ui.DOWN, ui.ENTER),
+        console=text_console(),
+        tell=lambda line: None,
+    )
+
+    assert chosen is not None
+    assert chosen.key == "two"
+
+
+def test_an_old_cache_names_its_show_from_the_listing(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    directory = cache / "acast"
+    directory.mkdir(parents=True)
+    (directory / "clip.cues.json").write_text("[]", encoding="utf-8")
+
+    listing.save(
+        "acast",
+        "https://shows.acast.com/example-show",
+        None,
+        [
+            Media(
+                source="acast",
+                key="clip",
+                title="Episode One",
+                url="https://example.test/clip.mp3",
+                kind="audio",
+                stream=False,
+            )
+        ],
+    )
+
+    calls: list[str] = []
+
+    class Source:
+        def episodes(self, url: str) -> list[Media]:
+            calls.append(url)
+
+            return [
+                Media(
+                    source="acast",
+                    key="clip",
+                    title="Episode One",
+                    url="https://example.test/clip.mp3",
+                    kind="audio",
+                    stream=False,
+                    show="Example Show",
+                    published=PUBLISHED,
+                )
+            ]
+
+    monkeypatch.setattr(
+        cached,
+        "_source_for",
+        lambda name: Source(),
+    )
+
+    found = cached.entries()
+
+    assert len(found) == 1
+    assert found[0].show == "Example Show"
+    assert found[0].published == PUBLISHED
+    assert "Example Show" in cached.format_line(1, found[0])
+    assert calls == ["https://shows.acast.com/example-show"]
+
+    cached.entries()
+
+    assert len(calls) == 1
+
+
+def test_a_listing_url_slug_names_a_show_when_the_listing_cannot_be_read(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    directory = cache / "apple"
+    directory.mkdir(parents=True)
+    (directory / "clip.cues.json").write_text("[]", encoding="utf-8")
+
+    listing.save(
+        "apple",
+        "https://podcasts.apple.com/us/podcast/huberman-lab/id1545953110",
+        None,
+        [
+            Media(
+                source="apple",
+                key="clip",
+                title="Episode One",
+                url="https://example.test/clip.mp3",
+                kind="audio",
+                stream=False,
+            )
+        ],
+    )
+
+    class Source:
+        def episodes(self, url: str) -> list[Media]:
+            raise RuntimeError("offline")
+
+        def listing_title(self, url: str) -> str:
+            raise RuntimeError("offline")
+
+    monkeypatch.setattr(
+        cached,
+        "_source_for",
+        lambda name: Source(),
+    )
+
+    found = cached.entries()
+
+    assert found[0].show == "Huberman Lab"
+
+
+def test_a_resumed_or_played_entry_is_marked(
+    monkeypatch,
+    tmp_path: Path,
+):
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(cache, "podcast", "resumed", "Resumed")
+    episode(cache, "podcast", "finished", "Finished")
+    episode(cache, "podcast", "fresh", "Fresh")
+
+    player.Positions(cache / "podcast" / "resumed").update(754.0, 3600.0)
+    player.Positions(cache / "podcast" / "finished").update(3600.0, 3600.0)
+
+    found = {entry.key: entry for entry in cached.entries()}
+
+    assert found["resumed"].resume == 754.0
+    assert cached.state_text(found["resumed"]) == "resume 12:34"
+    assert "[resume 12:34]" in cached.format_line(1, found["resumed"])
+
+    assert found["finished"].played is True
+    assert cached.state_text(found["finished"]) == cached.PLAYED
+    assert "[played]" in cached.format_line(1, found["finished"])
+    assert cached.state_text(found["fresh"]) == ""
+    assert "[" not in cached.format_line(1, found["fresh"])
+
+
+def test_the_cached_screen_shows_the_show_and_play_state():
+    console = text_console()
+    rows = [
+        ui.CachedRow(
+            date="2026-09-19",
+            show="Example Podcast",
+            title="Episode One",
+            state="played",
+            length="2:00",
+            done=True,
+        )
+    ]
+
+    console.print(ui.cached_view(rows, 0))
+
+    written = console.file.getvalue()
+
+    assert "Example Podcast" in written
+    assert "Episode One" in written
+    assert "played" in written
+    assert "Cached podcasts" in written
+
+
+def test_a_long_cached_title_stays_on_one_screen_row():
+    console = Console(file=StringIO(), force_terminal=False, width=100)
+    rows = [
+        ui.CachedRow(
+            date="2026-09-19",
+            show="A podcast with a long name",
+            title="A very long cached episode title " * 4,
+            state="resume 12:34",
+            length="2:00",
+        )
+        for _ in range(30)
+    ]
+
+    console.print(ui.cached_view(rows, 29, visible=5))
+
+    lines = console.file.getvalue().splitlines()
+
+    assert len([line for line in lines if "A very long cached episode" in line]) == 5
+    assert len([line for line in lines if "▶" in line]) == 1

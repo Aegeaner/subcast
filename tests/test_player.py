@@ -624,6 +624,20 @@ def test_an_item_watched_to_the_end_is_not_resumed(tmp_path: Path):
     assert player.Positions(stem).start == 0.0
 
 
+def test_an_item_played_to_the_end_leaves_a_played_mark(tmp_path: Path):
+    stem = tmp_path / "abc123"
+
+    assert not player.Positions(stem).played
+
+    player.Positions(stem).update(754.0, 3600.0)
+    assert not player.Positions(stem).played
+
+    player.Positions(stem).update(3600.0, 3600.0)
+
+    assert player.Positions(stem).played
+    assert player.Positions(stem).start == 0.0
+
+
 def test_a_stream_of_unknown_length_keeps_its_position(
     tmp_path: Path,
 ):

@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import config
-from .background import Background
 from .sources import Captions, Media
 
 # Kept longer than this and it is only a starting point: the refresh
@@ -248,25 +247,3 @@ def save(
         + "\n",
         encoding="utf-8",
     )
-
-
-class Refresh(Background[list[Media]]):
-    """
-    A listing being fetched again behind the menu.
-
-    Only the menu uses this: it is the one place the entries are there to be
-    looked at, so showing what last time returned while the source is asked
-    again costs nothing, and what the answer holds is written down for next
-    time either way.
-    """
-
-    def __init__(
-        self,
-        work,
-    ) -> None:
-
-        super().__init__(
-            work,
-            "Refreshing the listing",
-            "the menu keeps what it had",
-        )

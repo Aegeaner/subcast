@@ -9,6 +9,7 @@ import termios
 import tty
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 
 from rich.console import Console, Group, RenderableType
 from rich.live import Live
@@ -190,7 +191,13 @@ def episode_view(
     )
     table.add_column("", width=2)
     table.add_column("#", justify="right", style="dim", width=3)
-    table.add_column("Title", style="bold")
+    table.add_column(
+        "Title",
+        style="bold",
+        no_wrap=True,
+        overflow="ellipsis",
+        ratio=1,
+    )
     table.add_column("", style="green", width=7)
     table.add_column("Length", justify="right", style="dim", width=7)
 
@@ -253,6 +260,118 @@ def episode_view(
         Text(
             "↑/↓ or j/k move · Enter play · Space pick · d cache · r refresh · q back",
             style="dim",
+            no_wrap=True,
+            overflow="ellipsis",
+        )
+    )
+
+    return Group(*parts)
+
+
+@dataclass(frozen=True)
+class CachedRow:
+    """
+    One cached episode as the screen draws it.
+    """
+
+    date: str
+    show: str
+    title: str
+    state: str
+    length: str
+    done: bool = False
+
+
+def cached_view(
+    rows: list[CachedRow],
+    selected: int,
+    status: str = "",
+    visible: int | None = None,
+) -> RenderableType:
+    """The renderable showing the cached podcasts and their play state."""
+
+    table = Table(
+        show_header=False,
+        box=None,
+        expand=True,
+        padding=(0, 1),
+    )
+    table.add_column("", width=2)
+    table.add_column("#", justify="right", style="dim", width=3)
+    table.add_column("Date", style="dim", width=10, no_wrap=True)
+    table.add_column(
+        "Podcast",
+        style="cyan",
+        max_width=30,
+        no_wrap=True,
+        overflow="ellipsis",
+        ratio=1,
+    )
+    table.add_column(
+        "Title",
+        style="bold",
+        no_wrap=True,
+        overflow="ellipsis",
+        ratio=2,
+    )
+    table.add_column(
+        "State",
+        style="yellow",
+        width=12,
+        no_wrap=True,
+        overflow="ellipsis",
+    )
+    table.add_column("Length", justify="right", style="dim", width=7)
+
+    start = 0
+    end = len(rows)
+
+    if visible is not None and len(rows) > visible:
+        visible = max(1, visible)
+        start = min(max(0, selected - visible // 2), len(rows) - visible)
+        end = start + visible
+
+    for index in range(start, end):
+        row = rows[index]
+        selected_row = index == selected
+
+        table.add_row(
+            "▶" if selected_row else " ",
+            str(index + 1),
+            row.date,
+            row.show,
+            row.title,
+            row.state,
+            row.length,
+            style=(
+                "bold black on cyan" if selected_row else ("dim" if row.done else "")
+            ),
+        )
+
+    if not rows:
+        body: RenderableType = Text("No cached podcasts.", style="yellow")
+
+    else:
+        body = table
+
+    parts: list[RenderableType] = [
+        Panel(
+            body,
+            title="Cached podcasts",
+            title_align="left",
+            border_style="cyan",
+        )
+    ]
+
+    if status:
+        parts.append(Text(status, style="yellow"))
+
+    parts.append(
+        Text(
+            "↑/↓ or j/k move · Enter play · q back",
+            style="dim",
+            no_wrap=True,
+            overflow="ellipsis",
         )
     )
 

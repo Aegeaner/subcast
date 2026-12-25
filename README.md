@@ -220,9 +220,9 @@ one at a time, in the order they were asked for, and in the shell a command that
 only keeps something hands the prompt straight back while the work goes on.
 
 **Play a cached podcast.** Run `/cached` in the shell, or `subcast --cached`.
-The list names each cached episode's podcast, publish date and title, and the
-episode you choose plays from its cached audio and subtitles, resuming where
-you left it.
+The list names each cached episode's podcast, publish date and title, marks the
+ones already played or left partway, and plays the episode you choose with the
+arrow keys from its cached audio and subtitles, resuming where you left it.
 
 ## Documentation
 

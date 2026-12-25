@@ -162,8 +162,21 @@ class Positions:
     ) -> None:
 
         self.path = stem.with_suffix(".position")
+        self.played_path = stem.with_suffix(".played")
 
         self.start = self._read() if resume else 0.0
+
+    @property
+    def played(self) -> bool:
+        """
+        Whether this item has been played to the end at least once.
+        """
+
+        try:
+            return self.played_path.exists()
+
+        except OSError:
+            return False
 
     def _read(self) -> float:
 
@@ -188,6 +201,7 @@ class Positions:
 
         if eof or (duration and seconds >= duration - FINISHED_SECONDS):
             self.clear()
+            self.mark_played()
             return
 
         try:
@@ -206,6 +220,21 @@ class Positions:
 
         with suppress(OSError):
             self.path.unlink()
+
+    def mark_played(self) -> None:
+
+        try:
+            self.played_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            self.played_path.touch()
+
+        except OSError:
+            # Forgetting that an item was played is a poor reason to stop
+            # playback.
+            pass
 
 
 def start_arguments(

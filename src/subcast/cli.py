@@ -590,11 +590,12 @@ def run_cached(
 
         return 0
 
-    for index, entry in enumerate(found, start=1):
-        print(
-            cached.format_line(index, entry),
-            flush=True,
-        )
+    if not cached.uses_keys(ask=ask):
+        for index, entry in enumerate(found, start=1):
+            print(
+                cached.format_line(index, entry),
+                flush=True,
+            )
 
     chosen = cached.choose(
         found,

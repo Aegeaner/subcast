@@ -273,6 +273,32 @@ def test_a_long_listing_keeps_the_selected_entry_on_screen():
     assert "E01" not in written
 
 
+def test_a_long_title_stays_on_one_screen_row():
+    """
+    A wrapped title makes the rendered menu taller than the terminal, so the
+    selected row can move off screen while the window thinks it is visible.
+    """
+
+    console = Console(file=StringIO(), force_terminal=False, width=60)
+    items = listing(
+        *(f"A very long episode title number {index} " * 4 for index in range(30))
+    )
+
+    console.print(
+        ui.episode_view(
+            items,
+            29,
+            {},
+            visible=5,
+        )
+    )
+
+    lines = console.file.getvalue().splitlines()
+
+    assert len([line for line in lines if "A very long episode title" in line]) == 5
+    assert len([line for line in lines if "▶" in line]) == 1
+
+
 def scripted(
     *answers: str | None,
 ) -> Callable[[str], str | None]:
