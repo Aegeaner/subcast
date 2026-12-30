@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
-from subcast import cached, config, listing, meta, player, ui
+from subcast import cached, config, listing, meta, player, subtitles, ui
 from subcast.sources import Media
 
 PUBLISHED = 1789812000.0
@@ -632,13 +632,15 @@ def test_a_resumed_or_played_entry_is_marked(
     assert "[" not in cached.format_line(1, found["fresh"])
 
 
-def test_deleting_a_played_entry_drops_every_file_it_left(
+def test_hiding_a_played_entry_keeps_its_cached_files(
     monkeypatch,
     tmp_path: Path,
 ):
     """
-    A listened episode goes whole, whether it was played to the end or
-    left partway; an unplayed one is kept.
+    A listened episode leaves the cached list, whether it was played to
+    the end or left partway, but its audio and transcript stay in the
+    cache: /feed still marks it cached and retention decides when the
+    files go. An unplayed one is not hidden.
     """
 
     cache = in_cache(monkeypatch, tmp_path)
@@ -654,18 +656,22 @@ def test_deleting_a_played_entry_drops_every_file_it_left(
 
     found = {entry.key: entry for entry in cached.entries()}
 
-    assert cached.drop(found["finished"]) is True
-    assert cached.drop(found["resumed"]) is True
-    assert cached.drop(found["fresh"]) is False
+    assert cached.hide(found["finished"]) is True
+    assert cached.hide(found["resumed"]) is True
+    assert cached.hide(found["fresh"]) is False
 
-    assert list(directory.glob("finished.*")) == []
-    assert list(directory.glob("resumed.*")) == []
+    assert (directory / "finished.cues.json").exists()
+    assert (directory / "finished.mp3").exists()
+    assert (directory / "finished.hidden").exists()
+    assert (directory / "resumed.cues.json").exists()
+    assert (directory / "resumed.hidden").exists()
     assert (directory / "fresh.cues.json").exists()
-    assert (directory / "fresh.mp3").exists()
+    assert not (directory / "fresh.hidden").exists()
     assert [entry.key for entry in cached.entries()] == ["fresh"]
+    assert subtitles.has_transcript(found["finished"].media())
 
 
-def test_pressing_d_deletes_a_played_entry_and_plays_what_is_left(
+def test_pressing_d_hides_a_played_entry_and_plays_what_is_left(
     monkeypatch,
     tmp_path: Path,
 ):
@@ -699,8 +705,10 @@ def test_pressing_d_deletes_a_played_entry_and_plays_what_is_left(
 
     assert chosen is not None
     assert chosen.key == "fresh"
-    assert list(directory.glob("finished.*")) == []
+    assert (directory / "finished.cues.json").exists()
+    assert (directory / "finished.hidden").exists()
     assert (directory / "fresh.cues.json").exists()
+    assert [entry.key for entry in cached.entries()] == ["fresh"]
 
 
 def test_pressing_d_on_an_unplayed_entry_keeps_it(
@@ -723,7 +731,7 @@ def test_pressing_d_on_an_unplayed_entry_keeps_it(
     assert cues.exists()
 
 
-def test_deleting_the_last_played_entry_ends_the_list(
+def test_hiding_the_last_played_entry_ends_the_list(
     monkeypatch,
     tmp_path: Path,
 ):
@@ -740,7 +748,9 @@ def test_deleting_the_last_played_entry_ends_the_list(
     )
 
     assert chosen is None
-    assert not cues.exists()
+    assert cues.exists()
+    assert (cache / "podcast" / "only.hidden").exists()
+    assert cached.entries() == []
 
 
 def test_the_cached_screen_shows_the_show_and_play_state():

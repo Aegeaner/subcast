@@ -226,7 +226,9 @@ finishes in the background.
 The list names each cached episode's show, publish date and title, marks the
 ones already played or left partway, and plays the episode you choose with the
 arrow keys from its cached audio and subtitles, resuming where you left it.
-Press `d` on a played episode to delete its cached files.
+Press `d` on a played episode to remove it from this list; its cached audio
+and subtitles stay, so `/feed` still marks it cached and the cache lifetime
+still decides when the files go.
 
 ## Documentation
 

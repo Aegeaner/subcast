@@ -446,7 +446,10 @@ already there, and a command cannot drift away from them
 (`shell.feed_arguments`). `/cached` is `--cached` by the same rule: the cache
 records each podcast episode's show and publish date, and the listing leaves
 out anything retention would drop, so every entry it offers is one the cache
-still holds and can play under its own key (`cached.entries`).
+still holds and can play under its own key (`cached.entries`). Pressing `d`
+there hides a played item from that list without deleting its cached audio or
+transcript: `/feed` still marks it cached, and retention still owns the files
+(`cached.hide`).
 
 The shell is always the append-only line prompt, on a terminal and in a pipe
 alike: the help, the commands and their output stay in one scrollback, and the

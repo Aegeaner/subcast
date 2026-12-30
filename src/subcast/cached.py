@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from rich.console import Console
 
-from . import config, meta, player, retention, sources, ui
+from . import config, meta, player, retention, sources, storage, ui
 from .captionbar import clock
 from .media import find_cached_audio
 from .sources import Media, Segment
@@ -37,7 +37,7 @@ POLL_SECONDS = 0.25
 RESUME = "resume"
 PLAYED = "played"
 
-# The key that deletes a played entry's files from the cache.
+# The key that hides a played entry from the cached list.
 DELETE = "d"
 
 ONLY_PLAYED = "    Only played episodes can be deleted."
@@ -202,6 +202,9 @@ def entries(
                 continue
 
             if not _has_transcript(key, files):
+                continue
+
+            if _hidden(key, files):
                 continue
 
             entry = _entry(
@@ -449,6 +452,19 @@ def _name_from_url(
     return ""
 
 
+def _hidden(
+    key: str,
+    files: list[Path],
+) -> bool:
+    """
+    Whether the cached list was asked to hide this item.
+    """
+
+    wanted = f"{key}{config.HIDDEN_SUFFIX}"
+
+    return any(path.name == wanted for path in files)
+
+
 def _has_transcript(
     key: str,
     files: list[Path],
@@ -598,28 +614,31 @@ def was_played(
     return entry.played or bool(entry.resume and entry.resume > 0)
 
 
-def drop(
+def hide(
     entry: Entry,
 ) -> bool:
     """
-    Delete every file the cache holds for an entry, and answer whether any
-    went.
+    Take an entry out of the cached list without deleting what it cached.
 
-    Only an entry that was played, to the end or left partway, may go:
-    the key screen offers deletion to drop listened episodes, and an
-    unplayed one is not lost to a stray keypress.
+    Only an entry that was played, to the end or left partway, may be
+    hidden: the key screen offers it to clear a listened episode from the
+    list, and an unplayed one is not lost to a stray keypress. The audio
+    and transcript stay where they are, so `/feed` still marks the item as
+    cached and the retention sweep still chooses when the files go.
     """
 
     if not was_played(entry):
         return False
 
-    return (
-        retention.drop(
-            config.cache_dir(entry.source),
-            entry.key,
-        )
-        > 0
-    )
+    target = config.cache_dir(entry.source) / (f"{entry.key}{config.HIDDEN_SUFFIX}")
+
+    try:
+        storage.write_text(target, "")
+
+    except OSError:
+        return False
+
+    return True
 
 
 def state_text(
@@ -762,11 +781,11 @@ def choose_keys(
     Choose a cached episode from the arrow-key screen.
 
     Up and Down (or j/k) move the highlight; Enter plays the highlighted
-    episode, and `d` deletes a played episode from the cache, whether it
-    was played to the end or left partway. Home and End jump to either
-    end, a digit jumps to that entry, and `q`, Escape or Ctrl-C leaves the
-    list. Ctrl-C raises to the caller so the shell can return to its
-    prompt.
+    episode, and `d` hides a played episode from the cached list without
+    deleting its cached audio or transcript, whether it was played to the
+    end or left partway. Home and End jump to either end, a digit jumps
+    to that entry, and `q`, Escape or Ctrl-C leaves the list. Ctrl-C
+    raises to the caller so the shell can return to its prompt.
     """
 
     if not found:
@@ -823,7 +842,7 @@ def choose_keys(
                 if not was_played(entry):
                     status = ONLY_PLAYED
 
-                elif drop(entry):
+                elif hide(entry):
                     del found[selected]
 
                     if not found:

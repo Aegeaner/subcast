@@ -74,6 +74,10 @@ def list_limit() -> int:
 # Whether a key can be a file name as it stands, and how much of one may be
 # kept before a digest is used to tell long keys apart.
 _SAFE_CACHE_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
+# A marker beside an item's files that takes the item out of the `/cached`
+# list without deleting its audio or transcript. It is grouped with the
+# item by retention, so it goes when the item's lifetime ends.
+HIDDEN_SUFFIX = ".hidden"
 MAX_CACHE_KEY = 160
 CACHE_KEY_DIGEST = 12
 

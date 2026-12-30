@@ -167,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "List cached items whose cache lifetime has not expired, and "
-            "play or delete one you choose."
+            "play or hide one you choose."
         ),
     )
 

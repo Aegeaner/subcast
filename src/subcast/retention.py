@@ -72,25 +72,6 @@ def sweep(
     return dropped
 
 
-def drop(
-    directory: Path,
-    key: str,
-) -> int:
-    """
-    Delete every file one item left in one source's directory, and answer
-    how many went.
-
-    An item goes whole or not at all: its transcript cannot be kept without
-    the audio it was heard from.
-    """
-
-    for item_key, files, _touched in items(directory):
-        if item_key == key:
-            return _unlink(files)
-
-    return 0
-
-
 def _unlink(
     files: list[Path],
 ) -> int:
@@ -162,6 +143,11 @@ def items(
             key,
             [],
         ).append(Path(entry.path))
+
+        if entry.name.endswith(config.HIDDEN_SUFFIX):
+            touched.setdefault(key, 0.0)
+
+            continue
 
         touched[key] = max(
             touched.get(key, 0.0),

@@ -339,15 +339,16 @@ starting it twice.
 In the shell, `/cached` opens the cached episodes from every source that are
 still inside the cache lifetime, with the show, publish date and play state of
 each. Move with the up and down arrow keys or `j` and `k`, press Enter to play
-the highlighted episode, press `d` to delete a played episode from the cache,
-and press `q` or Escape to stop without playing anything.
+the highlighted episode, press `d` to hide a played episode from the cached
+list, and press `q` or Escape to stop without playing anything.
 
 An episode played to the end is marked `played`; one left partway shows the
 position it resumes from. Both are dimmed so an unplayed episode is easy to
-spot. An episode marked either way can be deleted, which removes its audio,
-transcript and the other files the cache holds for it; an unplayed episode is
-kept. The episode you choose plays from the audio and subtitles in the cache and
-resumes where you left it. The same list is on the command line as
+spot. An episode marked either way can be hidden; its audio, transcript and
+other cached files stay where they are, so a feed menu still marks it cached
+and the cache lifetime still decides when the files go. An unplayed episode is
+kept. The episode you choose plays from the audio and subtitles in the cache
+and resumes where you left it. The same list is on the command line as
 `subcast --cached`; an item past its cache lifetime is left out.
 
 ## Resume or start over

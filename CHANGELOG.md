@@ -24,10 +24,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `player.Positions.played`, `shell.COMMANDS`,
   `sources.podcast.published_seconds`)
 
-- **Delete a played episode from `/cached`.** In the cached list, pressing
-  `d` deletes the highlighted episode from the cache, whether it was played to
-  the end or left partway, and keeps the list open on what is left. An unplayed
-  episode is kept. (`cached.was_played`, `cached.drop`, `retention.drop`)
+- **Hide a played episode from `/cached`.** In the cached list, pressing `d`
+  hides the highlighted episode from that list, whether it was played to the
+  end or left partway, and keeps the list open on what is left. Its audio and
+  transcript stay in the cache, so `/feed` still marks it cached and the cache
+  lifetime still decides when the files go. An unplayed episode is kept.
+  (`cached.was_played`, `cached.hide`, `retention.items`)
 
 - **YouTube cookies and the challenge solver reach every extraction.**
   Subcast reads YouTube cookies from Brave by default, so an extraction does

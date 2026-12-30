@@ -134,6 +134,32 @@ def test_a_short_broadcast_s_captions_are_an_item_too(monkeypatch, tmp_path: Pat
     assert not captions.exists()
 
 
+def test_a_hidden_marker_does_not_extend_an_item_s_life(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    The marker `/cached` leaves when an episode is taken out of its list
+    is part of the item, goes with it, and does not refresh the item's age.
+    """
+
+    cache = in_cache(monkeypatch, tmp_path)
+
+    audio = written(cache / "podcast" / "abc.mp3", 9)
+    cues = written(cache / "podcast" / "abc.cues.json", 9)
+    marker = written(cache / "podcast" / "abc.hidden", 0)
+    kept_audio = written(cache / "podcast" / "def.mp3", 1)
+    kept_marker = written(cache / "podcast" / "def.hidden", 0)
+
+    assert retention.sweep(days=DAYS) == 1
+
+    assert not audio.exists()
+    assert not cues.exists()
+    assert not marker.exists()
+    assert kept_audio.exists()
+    assert kept_marker.exists()
+
+
 def test_a_menu_is_not_an_item(monkeypatch, tmp_path: Path):
     """
     A listing is kept for what it says, not for how new it is: it is
