@@ -18,8 +18,8 @@ System packages: `mpv` for playback, `ffmpeg`/`ffprobe` for duration probing.
 ## Checks before a pull request
 
 ```
-uvx ruff==0.17.7 check src tests
-uvx ruff==0.17.7 format --check src tests
+uvx ruff==0.17.8 check src tests
+uvx ruff==0.17.8 format --check src tests
 pytest
 ```
 

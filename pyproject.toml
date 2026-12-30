@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -36,7 +36,7 @@ classifiers = [
 dependencies = [
     "requests>=2.34.2",
     "beautifulsoup4>=4.15.0",
-    "playwright>=1.66.0",
+    "playwright>=1.66.1",
     "rich>=15.0.0",
 ]
 
@@ -51,7 +51,7 @@ dev = [
     # Pinned: ruff adds rules to its default set between releases, so an
     # unpinned linter turns a green branch red without a code change.
     # Bumping this is a deliberate, reviewable change.
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "twine>=7.0.0",
 ]
 
