@@ -475,15 +475,18 @@ out anything retention would drop, so every entry it offers is one the cache
 still holds and can play under its own key (`cached.entries`). Pressing `d`
 there hides a played item from that list without deleting its cached audio or
 transcript: `/feed` still marks it cached, and retention still owns the files
-(`cached.hide`).
+(`cached.hide`). `/tasks` is the shell's own view of the cache queue: it shows
+the running task's latest progress and the tasks waiting behind it, and the
+queue itself still runs one task at a time (`caching.Caching.snapshot`).
 
 The shell is always the append-only line prompt, on a terminal and in a pipe
 alike: the help, the commands and their output stay in one scrollback, and the
-feed list is the output of `/list` rather than a screen of its own. Only the
-episode picker uses a full-screen Rich view, and only when input and output are
-terminals; a pipe, redirected input or an injected reader keeps typed
-selection (`ui.Keys`, `picker.choose_keys`, `picker.choose`). A long episode
-list scrolls with the highlight so the selected entry stays on screen.
+feed list is the output of `/list` rather than a screen of its own. The
+episode picker, the cached list and the task screen use a full-screen Rich view
+only when input and output are terminals; a pipe, redirected input or an
+injected reader keeps typed selection or a printed snapshot (`ui.Keys`,
+`picker.choose_keys`, `picker.choose`). A long episode list scrolls with the
+highlight so the selected entry stays on screen.
 
 TAB completes the name `/feed` is given, and what it completes from is the
 feeds file, read when TAB is pressed rather than kept beside it. A list held in

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import threading
 import time
+from io import StringIO
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
-from subcast import background, caching, cli, config, feeds, shell
+from subcast import background, caching, cli, config, feeds, shell, ui
 
 
 class Shell:
@@ -174,6 +176,128 @@ def test_cached_is_the_command_line_s_own_list():
 
     assert box.runs == [["--cached"]]
     assert "the same as: subcast --cached" in shell.help_for("cached")
+
+
+def test_tasks_is_a_shell_command_of_its_own():
+    jobs = caching.Caching()
+    told: list[str] = []
+
+    assert (
+        shell.handle_line(
+            "/tasks",
+            lambda arguments: arguments,
+            lambda arguments: 0,
+            told.append,
+            jobs,
+        )
+        is True
+    )
+
+    assert told[0].startswith("    Caching: 0 running, 0 queued, 0 threads active.")
+    assert "No caching tasks in progress." in "\n".join(told)
+    assert shell.help_for("tasks") is not None
+    assert "the same as" not in shell.help_for("tasks")
+
+
+def test_show_tasks_prints_running_progress_and_queued_tasks():
+    jobs = caching.Caching()
+    started = threading.Event()
+    release = threading.Event()
+
+    def work() -> None:
+        background.say("    Transcribed: 1 min / 10 min (10%)", progress=True)
+        started.set()
+        release.wait(timeout=5)
+
+    jobs.ask("one", "First", work)
+    jobs.ask("two", "Second", lambda: None)
+
+    assert started.wait(timeout=5)
+
+    told: list[str] = []
+
+    try:
+        shell.show_tasks(jobs, told.append, interactive=False)
+
+    finally:
+        release.set()
+        jobs.wait(timeout=5)
+
+    text = "\n".join(told)
+
+    assert "1 running, 1 queued, 1 thread active" in text
+    assert "One task at a time." in text
+    assert "First" in text
+    assert "Second" in text
+    assert "█" in text
+    assert "10%" in text
+
+
+def test_the_task_view_renders_counts_and_progress():
+    status = caching.Status(
+        running=1,
+        queued=1,
+        threads=1,
+        worker="subcast-caching",
+        tasks=(
+            caching.Task(
+                "one",
+                "First",
+                "running",
+                "    Transcribed: 1 min / 10 min (10%)",
+            ),
+            caching.Task("two", "Second", "queued", ""),
+        ),
+    )
+
+    rendered = StringIO()
+    Console(
+        file=rendered,
+        force_terminal=False,
+        width=120,
+    ).print(ui.tasks_view(status))
+
+    text = rendered.getvalue()
+
+    assert "1 running, 1 queued, 1 thread active" in text
+    assert "First" in text
+    assert "Second" in text
+    assert "█" in text
+    assert "10%" in text
+
+
+def test_watch_tasks_refreshes_and_leaves_on_q(monkeypatch):
+    class Screen:
+        def __init__(self, render, console) -> None:
+            self.updates = 0
+
+        def __enter__(self):
+            return self
+
+        def update(self) -> None:
+            self.updates += 1
+
+        def __exit__(self, *exc_info) -> None:
+            pass
+
+    screens: list[Screen] = []
+
+    def screen(render, console):
+        made = Screen(render, console)
+        screens.append(made)
+        return made
+
+    monkeypatch.setattr(ui, "LiveScreen", screen)
+
+    keys = iter([None, None, "q"])
+
+    ui.watch_tasks(
+        lambda: caching.Status(0, 0, 0, "", ()),
+        keys=lambda timeout: next(keys),
+        console=object(),
+    )
+
+    assert screens[0].updates == 2
 
 
 def test_the_shell_stops_at_quit_and_at_the_end_of_its_input():

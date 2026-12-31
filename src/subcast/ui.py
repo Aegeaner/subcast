@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import select
 import sys
 import termios
@@ -27,6 +28,11 @@ ENTER = "enter"
 ESC = "esc"
 SPACE = "space"
 CTRL_C = "ctrl_c"
+
+# How often the live task screen redraws and looks for a key.
+TASKS_POLL_SECONDS = 0.25
+
+_PERCENT_RE = re.compile(r"\((\d+(?:\.\d+)?)%\)")
 
 
 class Keys:
@@ -295,6 +301,174 @@ class CachedRow:
     state: str
     length: str
     done: bool = False
+
+
+def _task_percent(progress: str) -> float | None:
+    match = _PERCENT_RE.search(progress)
+
+    if match is None:
+        return None
+
+    return min(
+        max(
+            float(match.group(1)),
+            0.0,
+        ),
+        100.0,
+    )
+
+
+def _task_bar(
+    percent: float,
+    width: int = 18,
+) -> str:
+    filled = round(percent / 100 * width)
+
+    return "█" * filled + "░" * (width - filled)
+
+
+def _task_summary(status) -> str:
+    threads = "thread" if status.threads == 1 else "threads"
+
+    summary = (
+        f"{status.running} running, {status.queued} queued, "
+        f"{status.threads} {threads} active"
+    )
+
+    if status.worker:
+        summary += f" ({status.worker})"
+
+    return summary
+
+
+def tasks_lines(status) -> list[str]:
+    """
+    The caching queue as plain lines, for a pipe or an injected reader.
+    """
+
+    lines = [f"    Caching: {_task_summary(status)}. One task at a time."]
+
+    if not status.tasks:
+        lines.append("    No caching tasks in progress.")
+
+        return lines
+
+    for task in status.tasks:
+        title = task.title or task.key
+
+        if task.state != "running":
+            lines.append(f"    · {title} — queued")
+
+            continue
+
+        progress = task.progress.strip() or "Starting..."
+        percent = _task_percent(task.progress)
+
+        if percent is not None:
+            progress = f"{_task_bar(percent)} {percent:.0f}%  {progress}"
+
+        lines.append(f"    ▶ {title} — running — {progress}")
+
+    return lines
+
+
+def tasks_view(status) -> RenderableType:
+    """
+    The caching queue as a live Rich screen: how many tasks and worker
+    threads are active, and each running task's latest progress.
+    """
+
+    table = Table(
+        show_header=True,
+        header_style="bold dim",
+        box=None,
+        expand=True,
+        padding=(0, 1),
+    )
+    table.add_column("", width=2)
+    table.add_column("Task", ratio=2, no_wrap=True, overflow="ellipsis")
+    table.add_column("State", width=9, no_wrap=True)
+    table.add_column("Progress", ratio=3, no_wrap=True, overflow="ellipsis")
+
+    for task in status.tasks:
+        title = task.title or task.key
+
+        if task.state != "running":
+            table.add_row("·", title, "queued", "")
+
+            continue
+
+        progress = task.progress.strip() or "Starting..."
+        percent = _task_percent(task.progress)
+
+        if percent is not None:
+            progress = f"{_task_bar(percent)} {percent:.0f}%  {progress}"
+
+        table.add_row("▶", title, "running", progress, style="cyan")
+
+    body: RenderableType = (
+        table
+        if status.tasks
+        else Text(
+            "No caching tasks in progress.",
+            style="green",
+        )
+    )
+
+    return Group(
+        Text(
+            f"Caching: {_task_summary(status)}",
+            style="bold",
+        ),
+        Panel(
+            body,
+            title="Caching tasks",
+            title_align="left",
+            border_style="cyan",
+        ),
+        Text(
+            "one task at a time · updates live · q back",
+            style="dim",
+            no_wrap=True,
+            overflow="ellipsis",
+        ),
+    )
+
+
+def watch_tasks(
+    snapshot,
+    keys: KeyReader | None = None,
+    console: Console | None = None,
+    poll: float = TASKS_POLL_SECONDS,
+) -> None:
+    """
+    Show the caching tasks live until q, Escape or the input ends.
+    """
+
+    screen_console = console or Console()
+
+    with (
+        key_reader(keys) as read,
+        LiveScreen(
+            lambda: tasks_view(snapshot()),
+            screen_console,
+        ) as screen,
+    ):
+        while True:
+            key = read(poll)
+
+            if key is None:
+                screen.update()
+
+                continue
+
+            if key in ("q", ESC, "eof"):
+                return
+
+            if key == CTRL_C:
+                raise KeyboardInterrupt
+
+            screen.update()
 
 
 def cached_view(

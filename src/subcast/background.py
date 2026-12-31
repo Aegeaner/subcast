@@ -44,6 +44,12 @@ def say(
         if line and not progress:
             collect(line)
 
+        elif line and progress:
+            note = getattr(_SINK, "progress", None)
+
+            if note is not None:
+                note(line)
+
         return
 
     if progress:
@@ -58,6 +64,7 @@ def say(
 @contextmanager
 def listening(
     collect: Callable[[str], None],
+    progress: Callable[[str], None] | None = None,
 ):
     """
     Hand this thread's lines to `collect` instead of the terminal.
@@ -65,16 +72,19 @@ def listening(
     Installed by whatever is running a job behind a screen - the run's cache
     queue - and taken down when the job ends, so the thread that owns the
     screen says them when it can (`player.CacheKey.wait`, `cli.cache_notes`,
-    `shell.Keeper`).
+    `shell.Keeper`). A line marked `progress` is not a note and still is not
+    said, but a caller that watches progress can receive the latest one.
     """
 
     _SINK.collect = collect
+    _SINK.progress = progress
 
     try:
         yield
 
     finally:
         _SINK.collect = None
+        _SINK.progress = None
 
 
 class Background(Generic[T]):

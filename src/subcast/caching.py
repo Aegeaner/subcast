@@ -34,6 +34,7 @@ from __future__ import annotations
 import threading
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from .background import listening, say
 
@@ -59,6 +60,32 @@ _QUEUED = "queued"
 _RUNNING = "running"
 _CACHED = "cached"
 _FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class Task:
+    """
+    One item the queue is working on or waiting to work on.
+    """
+
+    key: str
+    title: str
+    state: str
+    progress: str
+
+
+@dataclass(frozen=True)
+class Status:
+    """
+    What the queue is doing right now, for the progress screen.
+    """
+
+    running: int
+    queued: int
+    threads: int
+    worker: str
+    tasks: tuple[Task, ...]
+
 
 _SHARED: Caching | None = None
 _SHARED_LOCK = threading.Lock()
@@ -100,6 +127,9 @@ class Caching:
         self._lines: list[str] = []
         self._wanted: deque[tuple[str, Work]] = deque()
         self._asked: dict[str, str] = {}
+        self._titles: dict[str, str] = {}
+        self._progress: dict[str, str] = {}
+        self._current: str | None = None
         self._thread: threading.Thread | None = None
         self._done = threading.Event()
 
@@ -121,6 +151,8 @@ class Caching:
         """
 
         with self._lock:
+            self._titles[key] = title
+
             state = self._asked.get(key)
 
             if state is None or state == _FAILED:
@@ -169,6 +201,46 @@ class Caching:
         # One write for the line, because the worker may already be printing
         # its own.
         say(line)
+
+    def snapshot(self) -> Status:
+        """
+        The queue as the progress screen shows it: the running task, the
+        queued ones, and whether the worker thread is alive.
+        """
+
+        with self._lock:
+            tasks: list[Task] = []
+
+            if self._current is not None:
+                tasks.append(
+                    Task(
+                        key=self._current,
+                        title=self._titles.get(self._current, self._current),
+                        state=_RUNNING,
+                        progress=self._progress.get(self._current, ""),
+                    )
+                )
+
+            for key, _work in self._wanted:
+                tasks.append(
+                    Task(
+                        key=key,
+                        title=self._titles.get(key, key),
+                        state=_QUEUED,
+                        progress="",
+                    )
+                )
+
+            worker = self._thread
+            alive = worker is not None and worker.is_alive()
+
+            return Status(
+                running=1 if self._current is not None else 0,
+                queued=len(self._wanted),
+                threads=1 if alive else 0,
+                worker=worker.name if alive and worker is not None else "",
+                tasks=tuple(tasks),
+            )
 
     def take_notes(self) -> list[str]:
         """
@@ -230,13 +302,15 @@ class Caching:
                     current, work = self._wanted.popleft()
 
                     self._asked[current] = _RUNNING
+                    self._current = current
+                    self._progress.pop(current, None)
 
                 try:
                     # The job's own output belongs to whoever owns the
                     # screen: the player drawing the block, the prompt
                     # waiting for the next command, or the run that is
                     # waiting for the work itself.
-                    with listening(self._say_line):
+                    with listening(self._say_line, self._progress_line):
                         work()
 
                 # Said, and the queue goes on: an item that will not come
@@ -247,11 +321,15 @@ class Caching:
                 except BaseException as error:  # noqa: BLE001
                     with self._lock:
                         self._asked[current] = _FAILED
+                        self._current = None
+                        self._progress.pop(current, None)
                         self._lines.append(FAILED.format(reason=error))
 
                 else:
                     with self._lock:
                         self._asked[current] = _CACHED
+                        self._current = None
+                        self._progress.pop(current, None)
 
                 current = None
 
@@ -264,6 +342,8 @@ class Caching:
                     self._asked[queued_key] = _FAILED
 
                 self._wanted.clear()
+                self._current = None
+                self._progress.clear()
                 self._lines.append(FAILED.format(reason=error))
                 self._thread = None
                 self._done.set()
@@ -275,3 +355,12 @@ class Caching:
 
         with self._lock:
             self._lines.append(line)
+
+    def _progress_line(
+        self,
+        line: str,
+    ) -> None:
+
+        with self._lock:
+            if self._current is not None:
+                self._progress[self._current] = line

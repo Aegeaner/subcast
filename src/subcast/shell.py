@@ -31,9 +31,10 @@ import sys
 import textwrap
 import threading
 from collections.abc import Callable
+from contextlib import suppress
 from typing import NamedTuple
 
-from . import caching, feeds
+from . import caching, feeds, ui
 
 # What `input` reads a line with when a line editor is there to read it.
 # TAB completion is the editor's, so a platform that has none is a prompt
@@ -415,6 +416,11 @@ COMMANDS: dict[str, Command] = {
         "List cached items, and play or delete one you choose.",
         lambda argument: ["--cached"],
     ),
+    "/tasks": Command(
+        "",
+        "Show caching tasks and their progress.",
+        None,
+    ),
     "/add": Command(
         " <alias> <url>",
         "Keep a feed under an alias.",
@@ -532,6 +538,33 @@ def greeting() -> str:
     return f"{HEADING}\n\n{help_text()}\n"
 
 
+def show_tasks(
+    jobs: caching.Caching,
+    tell: Callable[[str], None],
+    interactive: bool | None = None,
+) -> None:
+    """
+    Show how many caching tasks are running or queued, and their progress.
+
+    A terminal gets the live Rich screen, which refreshes as tasks move and
+    leaves on q. A pipe or an injected reader gets a plain snapshot.
+    """
+
+    if interactive is None:
+        interactive = sys.stdin.isatty() and sys.stdout.isatty()
+
+    if interactive:
+        with suppress(KeyboardInterrupt):
+            ui.watch_tasks(jobs.snapshot)
+
+        tell("")
+
+        return
+
+    for line in ui.tasks_lines(jobs.snapshot()):
+        tell(line)
+
+
 def show_help(
     argument: str,
     tell: Callable[[str], None],
@@ -589,6 +622,7 @@ def handle_line(
     parse: Callable[[list[str]], argparse.Namespace],
     once: Callable[[argparse.Namespace], int],
     tell: Callable[[str], None],
+    jobs: caching.Caching | None = None,
 ) -> bool:
     """
     Run one typed command. False means the line asked to leave the shell.
@@ -610,10 +644,18 @@ def handle_line(
         return True
 
     if command.arguments is None:
-        # The shell's own two: /quit ends the reading, and /help is the
-        # only other one, which prints rather than runs.
+        # The shell's own commands print or watch rather than run a command
+        # line; /quit ends the reading.
         if name == "/quit":
             return False
+
+        if name == "/tasks":
+            show_tasks(
+                jobs if jobs is not None else caching.shared(),
+                tell,
+            )
+
+            return True
 
         show_help(argument, tell)
 
@@ -671,5 +713,5 @@ def run(
         # platform that cannot say what is on the line.
         kept_lines(jobs, tell)
 
-        if not handle_line(line, parse, once, tell):
+        if not handle_line(line, parse, once, tell, jobs):
             return leave(jobs, tell)

@@ -8,6 +8,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A `/tasks` screen shows what the cache queue is doing.** The shell command
+  reports how many caching tasks are running or queued, how many caching
+  worker threads are active, and the running task's latest download or
+  transcription progress with a bar. On a terminal it updates live until `q`
+  or Escape; in a pipe it prints one snapshot. The queue still works one task
+  at a time, and the item being played is outside it.
+  (`caching.Caching.snapshot`, `ui.tasks_view`, `ui.watch_tasks`,
+  `shell.show_tasks`, `background.listening`)
+
 - **Adaptive video quality.** A network video that has started and then stalls
   waiting for its buffer saves its position, lowers one rung on the height
   ladder and restarts there. The height cap is the top rung, broadcasts and

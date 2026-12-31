@@ -284,6 +284,48 @@ def test_a_percentage_is_not_a_line_to_be_said():
     assert settled(queue) == ["    Saved successfully: /tmp/one.mp3"]
 
 
+def test_a_snapshot_shows_the_running_task_progress_and_the_queue():
+    """
+    The task screen needs the running title, its latest progress line and
+    the tasks waiting behind it, plus how many worker threads are active.
+    """
+
+    queue = caching.Caching()
+    started = threading.Event()
+    release = threading.Event()
+
+    def work() -> None:
+        background.say("    Downloaded: 1.0 MB (10.0%)", progress=True)
+        started.set()
+        release.wait(timeout=5)
+
+    asked(queue, "one", work, title="First")
+    asked(queue, "two", lambda: None, title="Second")
+
+    assert started.wait(timeout=5)
+
+    status = queue.snapshot()
+
+    assert status.running == 1
+    assert status.queued == 1
+    assert status.threads == 1
+    assert status.worker == "subcast-caching"
+    assert [task.title for task in status.tasks] == ["First", "Second"]
+    assert status.tasks[0].state == "running"
+    assert "Downloaded: 1.0 MB (10.0%)" in status.tasks[0].progress
+    assert status.tasks[1].state == "queued"
+
+    release.set()
+    queue.wait(timeout=5)
+
+    idle = queue.snapshot()
+
+    assert idle.running == 0
+    assert idle.queued == 0
+    assert idle.threads == 0
+    assert idle.tasks == ()
+
+
 def test_a_line_is_said_once():
     """
     Whoever drains the lines takes them: the screen says each of them once,

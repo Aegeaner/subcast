@@ -99,9 +99,10 @@ subcast https://youtu.be/<id> --cookies ~/youtube-cookies.txt
 command shell. `/list` prints your saved feeds with the source each is read by,
 `/feed` opens one, `/add` keeps a feed, `/remove` forgets one, `/cached` lists
 the episodes in the cache that are still inside their lifetime and
-plays the one you choose, `/help` explains a command, and `/quit` leaves. Each
-command is the options it means, so `/feed c4` is `subcast --feed c4 --pick
---subs` and `/cached` is `subcast --cached`. `/feed` with no name opens
+plays the one you choose, `/tasks` shows how many caching tasks are running or
+queued and their progress, `/help` explains a command, and `/quit` leaves.
+Each command is the options it means, so `/feed c4` is `subcast --feed c4
+--pick --subs` and `/cached` is `subcast --cached`. `/feed` with no name opens
 `morning`, the newest RTÉ Morning Ireland, and `/feed bbcnews` or `/feed 3`
 opens a saved feed by name or number. TAB completes a feed's name after
 `/feed`, one word at a time.

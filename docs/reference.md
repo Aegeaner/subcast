@@ -28,6 +28,7 @@ in the terminal's scrollback.
 | `/list` | The saved feeds with the source each is read by: `--feeds`. |
 | `/feed [<name or number>]` | Open a feed and choose what to play: `--feed <name> --pick --subs`. With no name, `morning`, the feed a run with no URL opens. |
 | `/cached` | List the cached episodes from every source still inside their cache lifetime, with their show, publish date, title and play state, and choose one with the arrow keys: `--cached`. The list is read from local cache files and makes no network request; an older cache is named through its kept listing. Press `d` on a played episode to hide it from this list; its cached files stay until the cache lifetime drops them. |
+| `/tasks` | Show the caching queue: how many tasks are running or queued, the active caching worker thread, and the running task's latest progress. On a terminal the screen updates live until `q` or Escape; in a pipe it prints one snapshot. The queue runs one task at a time, and the item being played is not part of it. |
 | `/add <alias> <url>` | Keep a feed under an alias: `--add-feed --name <alias> <url>`. A name that already means another URL is refused. |
 | `/remove <alias>` | Forget a feed: `--remove-feed <alias>`. |
 | `/help [<command>]` | Print the commands, or one of them with the command line it is the same as. |
