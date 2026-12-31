@@ -1550,6 +1550,9 @@ def play_item(
                 positions=positions,
                 live=media.live,
                 cache=cache,
+                streams=streams,
+                reloading=reloading,
+                title=media.title,
             )
 
         return play_with_mpv(

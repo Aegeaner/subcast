@@ -12,7 +12,6 @@ from __future__ import annotations
 import os
 import select
 import shutil
-import subprocess
 import sys
 import termios
 import textwrap
@@ -20,19 +19,14 @@ import time
 import tty
 from pathlib import Path
 
-from . import ytdlp
 from .player import (
-    LIVE_AUDIO_FORMAT,
-    SAVE_SECONDS,
-    CacheKey,
+    CAPTION_BAR,
+    OSC_VISIBILITY,
     CacheWork,
     Positions,
-    bind_back,
-    connect,
     mpv_path,
-    retry_load_error,
-    socket_directory,
-    start_arguments,
+    playback_arguments,
+    run_mpv,
 )
 from .subtitles import GrowingCaptions, PendingSubtitles, Prepared
 
@@ -82,8 +76,6 @@ CLEAR_LINE = "\x1b[2K"
 SAVE_CURSOR = "\x1b7"
 RESTORE_CURSOR = "\x1b8"
 RESET = "\x1b[0m"
-
-POLL_SECONDS = 0.15
 
 
 def auto_scale(
@@ -538,6 +530,140 @@ def draw(
     return "".join(parts)
 
 
+class CaptionBlock:
+    """
+    The terminal block as the playback session drives it.
+
+    `begin` is called once the subtitles settle, which is when the block
+    takes over the bottom rows; `render` draws what the session last
+    observed; `invalidate` says a line was printed over it so the next
+    render paints again; and `close` hands the rows back.
+    """
+
+    def __init__(
+        self,
+        scale: int | None,
+    ) -> None:
+
+        self.scale = scale
+        self.cues: list[tuple[float, float, str]] = []
+        self.segments: list[tuple[float, float, str]] = []
+        self.live: GrowingCaptions | None = None
+        self.drawn = ""
+        self.geometry: tuple[int, int, int] | None = None
+
+    def begin(
+        self,
+        settled: object,
+    ) -> None:
+
+        if isinstance(settled, GrowingCaptions):
+            self.live = settled
+
+        elif isinstance(settled, Prepared):
+            self.cues = settled.cues
+            self.segments = settled.segments
+
+        self.drawn = ""
+
+    def invalidate(self) -> None:
+
+        self.drawn = ""
+
+    def render(
+        self,
+        position: float,
+        duration: float | None,
+        muted: bool = False,
+    ) -> None:
+
+        if self.live is not None:
+            self.cues = self.live.cues()
+
+        columns, lines = terminal_size()
+
+        board_scale = effective_scale(
+            self.scale if self.scale is not None else auto_scale(columns),
+            max(lines, BLOCK_ROWS),
+            columns,
+        )
+
+        width = caption_width(
+            columns,
+            board_scale,
+        )
+
+        title, history, current = frame(
+            self.cues,
+            self.segments,
+            position,
+            width=width,
+        )
+
+        screen = draw(
+            title,
+            history,
+            current,
+            rows=max(lines, BLOCK_ROWS),
+            columns=columns,
+            muted=muted,
+            scale=board_scale,
+            progress=progress_line(
+                position,
+                duration,
+                width,
+            ),
+        )
+
+        if self.geometry != (lines, columns, board_scale):
+            if self.geometry is not None:
+                # The window changed size: wipe the block where it used to
+                # sit before moving it.
+                sys.stdout.write(
+                    clear_block(
+                        self.geometry[0],
+                        self.geometry[1],
+                        self.geometry[2],
+                    )
+                )
+
+                self.drawn = ""
+
+            self.geometry = (lines, columns, board_scale)
+
+        if screen != self.drawn:
+            self.drawn = screen
+
+            sys.stdout.write(screen)
+            sys.stdout.flush()
+
+    def close(self) -> None:
+
+        # Hand the bottom rows back, and remember where the shell left the
+        # cursor.
+        final_columns, final_lines = terminal_size()
+
+        sys.stdout.write(
+            draw(
+                "",
+                [],
+                [],
+                rows=max(
+                    final_lines,
+                    BLOCK_ROWS,
+                ),
+                columns=final_columns,
+                scale=effective_scale(
+                    self.scale if self.scale is not None else auto_scale(final_columns),
+                    max(final_lines, BLOCK_ROWS),
+                    final_columns,
+                ),
+            )
+        )
+
+        sys.stdout.flush()
+
+
 def play(
     url: Path,
     subtitles: PendingSubtitles,
@@ -548,6 +674,9 @@ def play(
     positions: Positions | None = None,
     live: bool = False,
     cache: CacheWork | None = None,
+    streams=None,
+    reloading: bool = False,
+    title: str | None = None,
 ) -> int:
     """
     Play url through mpv with our own caption block. Returns mpv's exit
@@ -570,7 +699,7 @@ def play(
 
     `cache` is what the key that caches the item asks for, and what the
     cache work has to say (`player.CacheWork`): the lines are printed by
-    this loop, which owns the block they would otherwise land in.
+    the session, which owns the block they would otherwise land in.
     """
 
     if (scale is None or scale > 1) and not supports_scaled_text():
@@ -583,321 +712,28 @@ def play(
 
         scale = 1
 
-    return retry_load_error(
-        lambda: _play_once(
-            url,
-            subtitles,
-            chapters_path,
-            scale,
-            stream,
-            positions,
-            live,
-            cache,
-        )
-    )
-
-
-def _play_once(
-    url: Path,
-    subtitles: PendingSubtitles,
-    chapters_path: Path | None,
-    scale: int,
-    stream: bool,
-    positions: Positions | None,
-    live: bool = False,
-    cache: CacheWork | None = None,
-) -> int:
-    """
-    One attempt: mpv started for this item, up to its exit status.
-    """
-
     mpv = mpv_path()
 
-    directory = socket_directory()
+    command = playback_arguments(
+        CAPTION_BAR,
+        mpv=mpv,
+        url=str(url),
+        subtitle_path=None,
+        chapters_path=chapters_path,
+        quality=1080,
+        stream=stream,
+        streams=streams,
+        live=live,
+        reloading=reloading,
+        title=title,
+        osc=OSC_VISIBILITY,
+        subtitles=subtitles,
+    )
 
-    socket_path = directory / "mpv.sock"
-
-    command = [
-        mpv,
-        "--no-video",
-        "--force-window=no",
-        "--cache=yes",
-        # The block is ours. mpv prints subtitle text in the terminal
-        # whatever --term-osd says, and would also auto-load the .srt
-        # sitting next to the episode, so both have to be turned off.
-        "--sub-auto=no",
-        "--term-osd=no",
-        "--term-status-msg=",
-        # Informational output would scroll the screen and move the
-        # rows the block is pinned to; warnings and errors still show.
-        "--msg-level=all=warn",
-        f"--input-ipc-server={socket_path}",
-        *start_arguments(positions),
-    ]
-
-    if stream:
-        # A page URL (YouTube): mpv resolves it through yt-dlp, and the
-        # block only cares about the audio - which on a broadcast means the
-        # cheapest format carrying sound, since it has no audio-only one.
-        command.extend(
-            [
-                "--ytdl=yes",
-                (
-                    f"--ytdl-format={LIVE_AUDIO_FORMAT}"
-                    if live
-                    else "--ytdl-format=bestaudio/best"
-                ),
-                *ytdlp.mpv_arguments(),
-            ]
-        )
-
-    if chapters_path is not None:
-        command.append(f"--chapters-file={chapters_path}")
-
-    command.append(str(url))
-
-    process = subprocess.Popen(command)
-
-    try:
-        return _follow(
-            process,
-            socket_path,
-            subtitles,
-            scale,
-            positions,
-            cache,
-        )
-
-    finally:
-        if process.poll() is None:
-            process.terminate()
-
-        process.wait()
-
-        shutil.rmtree(
-            directory,
-            ignore_errors=True,
-        )
-
-
-def _follow(
-    process: subprocess.Popen,
-    socket_path: Path,
-    subtitles: PendingSubtitles,
-    scale: int,
-    positions: Positions | None = None,
-    cache: CacheWork | None = None,
-) -> int:
-    """
-    Draw the block for as long as mpv plays.
-
-    The subtitles are waited for first: the block is pinned to the bottom
-    rows and the worker prints as it goes, so the two cannot share the
-    screen. Playback is already running by then - mpv started before the
-    wait - which is the part that matters.
-
-    The key that caches the item is bound here too: mpv is the terminal's
-    key reader while it plays, so a press reaches the run through the same
-    socket the block reads the playback position from - and what the cache
-    work says is printed here, between redraws, rather than from the worker
-    that said it.
-    """
-
-    settled = subtitles.wait()
-
-    failure = subtitles.failure_message()
-
-    if failure is not None:
-        print(failure, flush=True)
-
-    # A broadcast's captions are never finished: what settles there is the
-    # job that keeps making them, and its cues are read again on each
-    # redraw.
-    live = settled if isinstance(settled, GrowingCaptions) else None
-
-    if live is not None:
-        # The capture begins when something is watching the broadcast: an
-        # item prepared for later has nothing playing to be in step with.
-        live.start()
-
-    cues = settled.cues if isinstance(settled, Prepared) else []
-    segments = settled.segments if isinstance(settled, Prepared) else []
-
-    reported = False
-
-    client = connect(socket_path)
-
-    if client is None:
-        print(
-            "    Could not reach mpv over IPC; captions will not be drawn.",
-            flush=True,
-        )
-
-        return process.wait()
-
-    bind_back(client)
-
-    key = CacheKey(client, cache)
-
-    drawn = ""
-    geometry: tuple[int, int, int] | None = None
-    saved = 0.0
-    last: tuple[float, float | None, bool] | None = None
-
-    try:
-        while process.poll() is None:
-            position = client.get("time-pos")
-
-            duration = client.get("duration")
-
-            muted = bool(client.get("mute"))
-
-            if position is None:
-                if key.wait(POLL_SECONDS):
-                    drawn = ""
-
-                continue
-
-            seconds = float(position)
-
-            if live is not None:
-                # The live edge is what places a caption: what mpv has read
-                # up to is the audio being captured at that moment.
-                edge = client.get("demuxer-cache-time")
-
-                live.sample(
-                    time.monotonic(),
-                    float(edge if edge is not None else seconds),
-                )
-
-                cues = live.cues()
-
-                notes = live.take_notes()
-
-                if not reported:
-                    failure = live.failure_message()
-
-                    if failure is not None:
-                        reported = True
-                        notes.append(failure)
-
-                if notes:
-                    for note in notes:
-                        print(note, flush=True)
-
-                    # Something was printed over the block: the next
-                    # redraw has to put it back.
-                    drawn = ""
-
-            # The block already knows where playback is, so remembering it
-            # for the next run costs one write every few seconds; what the
-            # loop last saw is written once more on the way out so a short
-            # item or a quit mid-item still resumes where it stopped.
-            if positions is not None:
-                last = (
-                    seconds,
-                    duration,
-                    bool(client.get("eof-reached")),
-                )
-
-                if seconds - saved >= SAVE_SECONDS:
-                    saved = seconds
-
-                    positions.update(*last)
-
-            columns, lines = terminal_size()
-
-            board_scale = effective_scale(
-                scale if scale is not None else auto_scale(columns),
-                max(lines, BLOCK_ROWS),
-                columns,
-            )
-
-            width = caption_width(
-                columns,
-                board_scale,
-            )
-
-            title, history, current = frame(
-                cues,
-                segments,
-                seconds,
-                width=width,
-            )
-
-            screen = draw(
-                title,
-                history,
-                current,
-                rows=max(lines, BLOCK_ROWS),
-                columns=columns,
-                muted=muted,
-                scale=board_scale,
-                progress=progress_line(
-                    seconds,
-                    duration,
-                    width,
-                ),
-            )
-
-            if geometry != (lines, columns, board_scale):
-                if geometry is not None:
-                    # The window changed size: wipe the block where it
-                    # used to sit before moving it.
-                    sys.stdout.write(
-                        clear_block(
-                            geometry[0],
-                            geometry[1],
-                            geometry[2],
-                        )
-                    )
-
-                    drawn = ""
-
-                geometry = (lines, columns, board_scale)
-
-            if screen != drawn:
-                drawn = screen
-
-                sys.stdout.write(screen)
-                sys.stdout.flush()
-
-            if key.wait(POLL_SECONDS):
-                # Something was printed over the block: the next redraw has
-                # to put it back.
-                drawn = ""
-
-        return process.returncode
-
-    except KeyboardInterrupt:
-        return 130
-
-    finally:
-        if positions is not None and last is not None:
-            positions.update(*last)
-
-        # Hand the bottom rows back, and remember where the shell left
-        # the cursor.
-        final_columns, final_lines = terminal_size()
-
-        sys.stdout.write(
-            draw(
-                "",
-                [],
-                [],
-                rows=max(
-                    final_lines,
-                    BLOCK_ROWS,
-                ),
-                columns=final_columns,
-                scale=effective_scale(
-                    scale if scale is not None else auto_scale(final_columns),
-                    max(final_lines, BLOCK_ROWS),
-                    final_columns,
-                ),
-            )
-        )
-
-        sys.stdout.flush()
-
-        client.close()
+    return run_mpv(
+        command,
+        positions,
+        subtitles,
+        cache=cache,
+        observer=CaptionBlock(scale),
+    )

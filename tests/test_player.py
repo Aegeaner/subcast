@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import socket as socket_module
 import threading
 from pathlib import Path
 
@@ -199,40 +201,87 @@ def test_the_run_says_what_mpv_was_given(monkeypatch, capsys):
     )
 
 
-class FakeSocket:
-    """A socket that only records what was asked."""
+def ipc_pair(tmp_path: Path):
+    """
+    A client and the mpv end of a private Unix socket, for driving IPC.
+    """
 
-    def __init__(self) -> None:
-        self.sent: list[bytes] = []
+    path = tmp_path / "mpv.sock"
+    server = socket_module.socket(socket_module.AF_UNIX, socket_module.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)
+    client = player.Ipc(path)
+    conn, _ = server.accept()
 
-    def sendall(self, data: bytes) -> None:
-        self.sent.append(data)
+    return client, conn, server
 
 
-def test_a_property_mpv_answers_is_read_back(monkeypatch):
+def test_a_property_mpv_answers_is_read_back(tmp_path):
     """
     Every reply mpv gives carries an `error` field, and "success" is the
     value it has when mpv is answering: reading that field as a verdict is
     what made this return nothing for every property there is, which
-    quietly turned resumes, end-of-file detection and the arrival rate into
-    no-ops until a rate had to be read.
+    quietly turned resumes and end-of-file detection into no-ops.
     """
 
-    client = player.Ipc.__new__(player.Ipc)
-    client.socket = FakeSocket()
-    client.buffer = b""
-    client.request_id = 0
+    client, conn, server = ipc_pair(tmp_path)
 
-    replies = iter(
-        [
-            '{"data": 6.5, "request_id": 1, "error": "success"}',
-            '{"request_id": 2, "error": "property unavailable"}',
-        ]
-    )
-    monkeypatch.setattr(client, "_read_line", lambda: next(replies))
+    try:
+        conn.sendall(
+            b'{"data": 6.5, "request_id": 1, "error": "success"}\n'
+            b'{"request_id": 2, "error": "property unavailable"}\n'
+        )
 
-    assert client.get("time-pos") == 6.5
-    assert client.get("nonsense") is None
+        assert client.get("time-pos") == 6.5
+        assert client.get("nonsense") is None
+
+    finally:
+        client.close()
+        conn.close()
+        server.close()
+
+
+def test_a_request_that_is_not_answered_times_out(tmp_path):
+    """
+    A socket that stops answering must not hold playback on a blocked
+    read: the request gives up at its deadline.
+    """
+
+    client, conn, server = ipc_pair(tmp_path)
+
+    try:
+        started = player.time.monotonic()
+
+        assert client.get("time-pos", timeout=0.05) is None
+        assert player.time.monotonic() - started < 1.0
+
+    finally:
+        client.close()
+        conn.close()
+        server.close()
+
+
+def test_observing_a_property_asks_mpv_for_changes(tmp_path):
+    """
+    Property changes arrive as events from an observed property rather
+    than being asked for on a timer.
+    """
+
+    client, conn, server = ipc_pair(tmp_path)
+
+    try:
+        conn.sendall(b'{"request_id": 1, "error": "success"}\n')
+
+        assert client.observe("time-pos") is None
+
+        request = json.loads(conn.recv(4096).decode().strip())
+
+        assert request["command"] == ["observe_property", 1, "time-pos"]
+
+    finally:
+        client.close()
+        conn.close()
+        server.close()
 
 
 class Mpv:
@@ -289,29 +338,124 @@ class Running:
         return None
 
 
-def test_a_key_message_is_not_lost_while_a_property_is_asked_for(monkeypatch):
+class SessionMpv:
+    """
+    An mpv session driven by events instead of polled properties.
+    """
+
+    def __init__(
+        self,
+        events: list[player.MpvEvent] | None = None,
+    ) -> None:
+
+        self.commands: list[tuple[str, ...]] = []
+        self.observed: list[str] = []
+        self.events = list(events or [])
+        self.closed = False
+
+    def command(
+        self,
+        *command: str,
+        timeout: float | None = None,
+    ) -> str | None:
+
+        self.commands.append(command)
+
+        return None
+
+    def observe(
+        self,
+        name: str,
+    ) -> str | None:
+
+        self.observed.append(name)
+
+        return None
+
+    def poll(
+        self,
+        timeout: float = 0.0,
+    ) -> list[player.MpvEvent]:
+
+        events, self.events = self.events, []
+
+        return events
+
+    def close(self) -> None:
+
+        self.closed = True
+
+
+def prop(
+    name: str,
+    data=None,
+) -> player.MpvEvent:
+    return player.MpvEvent(
+        name="property-change",
+        property=name,
+        data=data,
+    )
+
+
+def test_a_key_message_is_not_lost_while_a_property_is_asked_for(tmp_path):
     """
     mpv sends the press while it is answering something else: the reply the
     request is waiting for is not the message, so the message is kept
     rather than dropped along with every other line that is not it.
     """
 
-    client = player.Ipc.__new__(player.Ipc)
-    client.socket = FakeSocket()
-    client.buffer = b""
-    client.request_id = 0
-    client._events = []
+    client, conn, server = ipc_pair(tmp_path)
 
-    replies = iter(
-        [
-            '{"event": "client-message", "args": ["subcast-cache"]}',
-            '{"data": 6.5, "request_id": 1, "error": "success"}',
+    try:
+        conn.sendall(
+            b'{"event": "client-message", "args": ["subcast-cache"]}\n'
+            b'{"data": 6.5, "request_id": 1, "error": "success"}\n'
+        )
+
+        assert client.get("time-pos") == 6.5
+        assert client.poll(0) == [
+            player.MpvEvent(
+                name="client-message",
+                args=("subcast-cache",),
+            )
         ]
-    )
-    monkeypatch.setattr(client, "_read_line", lambda: next(replies))
 
-    assert client.get("time-pos") == 6.5
-    assert client.messages() == [["subcast-cache"]]
+    finally:
+        client.close()
+        conn.close()
+        server.close()
+
+
+def test_events_mpv_sends_between_requests_are_kept(tmp_path):
+    """
+    Property changes and end-file events are queued as they arrive, not
+    mistaken for a reply and dropped.
+    """
+
+    client, conn, server = ipc_pair(tmp_path)
+
+    try:
+        conn.sendall(
+            b'{"event": "property-change", "id": 1, "name": "time-pos", '
+            b'"data": 12.5}\n'
+            b'{"event": "end-file", "reason": "error", "error": "HTTP error 403"}\n'
+        )
+
+        events = client.poll(1.0)
+
+        assert [event.name for event in events] == [
+            "property-change",
+            "end-file",
+        ]
+        assert events[0].property == "time-pos"
+        assert events[0].data == 12.5
+        assert events[1].reason == "error"
+        assert events[1].error == "HTTP error 403"
+
+    finally:
+        client.close()
+        conn.close()
+        server.close()
 
 
 def work(
@@ -335,7 +479,14 @@ def test_the_cache_key_is_bound_and_a_press_caches(monkeypatch):
     the terminal it was started from, took.
     """
 
-    client = Mpv(messages=[[player.CACHE_MESSAGE]])
+    client = SessionMpv(
+        events=[
+            player.MpvEvent(
+                name="client-message",
+                args=(player.CACHE_MESSAGE,),
+            )
+        ]
+    )
     monkeypatch.setattr(player, "connect", lambda path: client)
 
     pressed: list[int] = []
@@ -369,9 +520,8 @@ def test_the_player_binds_escape_to_stop_playback(monkeypatch):
     it over IPC makes the player use the same back key as the lists.
     """
 
-    client = Mpv()
+    client = SessionMpv()
     monkeypatch.setattr(player, "connect", lambda path: client)
-    monkeypatch.setattr(player.time, "sleep", lambda seconds: None)
 
     status = player.follow(
         Running(),
@@ -395,7 +545,14 @@ def test_a_message_that_is_not_the_key_asks_for_nothing(monkeypatch):
     own message is a press.
     """
 
-    client = Mpv(messages=[["subcast-something-else"]])
+    client = SessionMpv(
+        events=[
+            player.MpvEvent(
+                name="client-message",
+                args=("subcast-something-else",),
+            )
+        ]
+    )
     monkeypatch.setattr(player, "connect", lambda path: client)
 
     pressed: list[int] = []
@@ -464,6 +621,186 @@ def test_a_play_with_lines_but_no_key_binds_nothing():
     assert client.commands == []
 
     assert key.wait(0.0) is True
+
+
+class Observer:
+    """
+    A playback observer that records what the session gave it.
+    """
+
+    def __init__(
+        self,
+        check=None,
+    ) -> None:
+        self.check = check
+        self.renders: list[tuple[float, float | None, bool]] = []
+        self.invalidated = 0
+        self.closed = False
+
+    def begin(self, settled) -> None:
+        self.settled = settled
+
+    def invalidate(self) -> None:
+        self.invalidated += 1
+
+    def render(
+        self,
+        position: float,
+        duration: float | None,
+        muted: bool = False,
+    ) -> None:
+        self.renders.append((position, duration, muted))
+
+        if self.check is not None:
+            self.check(position)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_a_seek_is_checkpointed_before_the_save_interval(monkeypatch, tmp_path):
+    """
+    Seeking back or forward is written at once rather than waiting for the
+    five-second save tick: a quit or a crash right after a seek must not
+    resume from the old place.
+    """
+
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 10.0),
+            player.MpvEvent(name="seek"),
+            prop("time-pos", 25.0),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+    saved_at_render: list[float] = []
+    observer = Observer(
+        check=lambda position: saved_at_render.append(
+            player.Positions(tmp_path / "abc123").start
+        )
+    )
+
+    assert (
+        player.follow(
+            Running(),
+            tmp_path / "mpv.sock",
+            positions,
+            observer=observer,
+        )
+        == 0
+    )
+
+    assert saved_at_render == [25.0]
+    assert observer.renders[-1][0] == 25.0
+    assert observer.closed
+
+
+def test_pausing_checkpoints_the_current_position(monkeypatch, tmp_path):
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 42.0),
+            prop("pause", True),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+    saved_at_render: list[float] = []
+    observer = Observer(
+        check=lambda position: saved_at_render.append(
+            player.Positions(tmp_path / "abc123").start
+        )
+    )
+
+    player.follow(
+        Running(),
+        tmp_path / "mpv.sock",
+        positions,
+        observer=observer,
+    )
+
+    assert saved_at_render == [42.0]
+
+
+def test_reaching_the_end_marks_it_played_and_quits(monkeypatch, tmp_path):
+    """
+    A player with keep-open keeps its file on screen at EOF; the session
+    still ends the item, marks it played and asks mpv to leave so the
+    shell can return to the episode list.
+    """
+
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 99.0),
+            prop("duration", 100.0),
+            prop("eof-reached", True),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+
+    assert (
+        player.follow(
+            Running(looks=5),
+            tmp_path / "mpv.sock",
+            positions,
+        )
+        == 0
+    )
+
+    assert player.Positions(tmp_path / "abc123").played
+    assert not (tmp_path / "abc123.position").exists()
+    assert ("quit",) in client.commands
+
+
+def test_a_retry_starts_from_the_latest_checkpoint(tmp_path):
+    positions = player.Positions(tmp_path / "abc123")
+
+    positions.update(10.0, 3600.0)
+
+    assert player.start_arguments(positions) == ["--start=10.0"]
+
+
+def test_stopping_escalates_from_term_to_kill(monkeypatch):
+    monkeypatch.setattr(player, "QUIT_GRACE_SECONDS", 0)
+
+    class Process:
+        def __init__(self, obeys_terminate: bool) -> None:
+            self.obeys_terminate = obeys_terminate
+            self.returncode = None
+            self.terminated = False
+            self.killed = False
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.terminated = True
+
+            if self.obeys_terminate:
+                self.returncode = -15
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+
+        def wait(self):
+            return self.returncode
+
+    willing = Process(obeys_terminate=True)
+    player.stop_process(willing)
+
+    assert willing.terminated
+    assert not willing.killed
+
+    stubborn = Process(obeys_terminate=False)
+    player.stop_process(stubborn)
+
+    assert stubborn.terminated
+    assert stubborn.killed
 
 
 def test_the_format_argument_stays_off_hls(monkeypatch, capsys):

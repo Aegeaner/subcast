@@ -191,8 +191,8 @@ alone, so a stock mpv works.
 
 | Option | Effect on subcast |
 | --- | --- |
-| `keep-open`, `keep-open-pause` | Subcast reads `eof-reached` to decide whether an item is finished. `keep-open=yes` leaves mpv paused at the end instead of exiting, which subcast handles: `q` quits, and the position is dropped either way. |
-| `save-position-on-quit`, `watch-later-*` | The player's own resume, on different keys from subcast's. Subcast passes `--start` at launch. |
+| `keep-open`, `keep-open-pause` | Subcast ends the session at end of file and asks mpv to quit, so `keep-open=yes` does not leave the player paused at the credits; the position is dropped either way. |
+| `save-position-on-quit`, `watch-later-*` | The player's own resume, on different keys from subcast's. Subcast passes `--start` at launch and writes its own position file on seeks, pauses and exit. |
 | `cache-pause-initial`, `cache-pause-wait` | How long mpv waits for its buffer to fill before the first frame. |
 | `cache-secs`, `demuxer-hysteresis-secs` | How much is buffered ahead. Deeper buffers ride out a poor connection; shallower ones start sooner. |
 | `ytdl`, `ytdl-format` | Subcast sets both for anything it streams, so a global setting applies only to videos you play outside subcast. |

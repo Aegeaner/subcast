@@ -11,8 +11,9 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from . import storage, ytdlp
 from .background import say
@@ -26,6 +27,22 @@ SAVE_SECONDS = 5.0
 # How often to look while subtitles are still being prepared: the file is
 # usually seconds away, and attaching it late is worse than asking often.
 SUBTITLES_POLL_SECONDS = 0.5
+
+# How the event loop paces the work that is not driven by an mpv event:
+# the caption block redraw, a broadcast's reading edge, and the fallback
+# tick that lets a cache note, a checkpoint or a child's exit be noticed.
+CAPTION_TICK_SECONDS = 0.15
+LIVE_TICK_SECONDS = 0.2
+EVENT_TICK_SECONDS = 0.5
+
+# A request that gets no answer in this long is treated as lost rather
+# than blocking playback on a socket that stopped talking.
+IPC_TIMEOUT = 2.0
+
+# Asking mpv to quit is polite first: it is given this long to leave on its
+# own before it is terminated, and the same again before it is killed.
+QUIT_GRACE_SECONDS = 2.0
+STOP_POLL_SECONDS = 0.05
 
 # mpv opens its IPC socket before it will take a file, and answers a
 # command that arrives in between with "error running command": measured,
@@ -49,9 +66,7 @@ LOAD_ERROR = 2
 
 # What mpv is asked for when only the sound of a broadcast is wanted. A live
 # item has no audio-only format at all - its formats are muxed - so the
-# cheapest one carrying sound is the cheapest way at the audio: 144p at 290k
-# against the 1080p the plain `bestaudio/best` falls back to, which is 5421k
-# on the same stream.
+# cheapest one carrying sound is the cheapest way at the audio.
 LIVE_AUDIO_FORMAT = "worstaudio/worst"
 
 # How big the captions are drawn over a video, in mpv's own unit for
@@ -90,6 +105,42 @@ BACK_KEY = "ESC"
 # said: short enough that a line lands while it is worth reading, long enough
 # that waiting costs nothing.
 CACHE_POLL_SECONDS = 0.5
+
+# The three playback surfaces share one argv builder and one session; the
+# mode is the only thing that says how the pictures and captions are drawn.
+TERMINAL_AUDIO = "terminal-audio"
+CAPTION_BAR = "captionbar"
+WINDOW = "window"
+
+
+@dataclass(frozen=True)
+class MpvEvent:
+    """
+    One thing mpv sent on its own account.
+
+    mpv sends property changes and file lifecycle events without being
+    asked, and a key binding is a `client-message`; keeping all of them
+    rather than only the key's is what lets the session react instead of
+    polling.
+    """
+
+    name: str
+    data: Any = None
+    property: str = ""
+    reason: str = ""
+    error: str = ""
+    args: tuple[str, ...] = ()
+
+
+def _event(message: dict) -> MpvEvent:
+    return MpvEvent(
+        name=str(message.get("event") or ""),
+        data=message.get("data"),
+        property=str(message.get("name") or ""),
+        reason=str(message.get("reason") or ""),
+        error=str(message.get("error") or ""),
+        args=tuple(str(argument) for argument in message.get("args") or ()),
+    )
 
 
 class CacheWork(NamedTuple):
@@ -165,6 +216,7 @@ class Positions:
         self.played_path = stem.with_suffix(".played")
 
         self.start = self._read() if resume else 0.0
+        self._finished = self.played
 
     @property
     def played(self) -> bool:
@@ -197,17 +249,32 @@ class Positions:
         """
         Write down where playback is up to, unless the item has ended:
         reaching the end should not resume at the credits next time.
+
+        `start` is kept in step with what was written, so a retry in this
+        same run resumes from the latest checkpoint rather than from where
+        the item first started.
         """
 
         if eof or (duration and seconds >= duration - FINISHED_SECONDS):
-            self.clear()
-            self.mark_played()
+            if not self._finished or self.path.exists():
+                self.clear()
+                self.mark_played()
+
+            self._finished = True
+            self.start = 0.0
+
             return
+
+        self._finished = False
+
+        seconds = max(seconds, 0.0)
+
+        self.start = seconds
 
         with suppress(OSError):
             storage.write_text(
                 self.path,
-                f"{max(seconds, 0.0):.1f}\n",
+                f"{seconds:.1f}\n",
                 durable=False,
             )
 
@@ -219,6 +286,9 @@ class Positions:
     def mark_played(self) -> None:
 
         try:
+            if self.played_path.exists():
+                return
+
             self.played_path.parent.mkdir(
                 parents=True,
                 exist_ok=True,
@@ -246,7 +316,16 @@ def start_arguments(
 
 
 class Ipc:
-    """Minimal mpv IPC client: one request at a time."""
+    """
+    mpv's JSON IPC: requests answered in order, and events kept as they
+    arrive.
+
+    Requests are bounded by a deadline so a socket that stops answering
+    cannot hang playback, and every event mpv sends while a request is
+    outstanding is queued rather than dropped. The player session drives
+    this with `poll`, reading property changes and file events instead of
+    asking for them on a timer.
+    """
 
     def __init__(self, path: Path) -> None:
 
@@ -256,12 +335,15 @@ class Ipc:
 
         self.buffer = b""
         self.request_id = 0
+        self._property_id = 0
+        self._events: list[MpvEvent] = []
+        self._closed = False
 
-        # What mpv said that was not an answer to a request: a key binding's
-        # `client-message`, kept until the player asks for it.
-        self._events: list[list[str]] = []
-
-    def get(self, name: str):
+    def get(
+        self,
+        name: str,
+        timeout: float = IPC_TIMEOUT,
+    ):
         """
         A property's value, or None when mpv has no answer to give - which
         is what an unavailable property is, and what a dead socket is.
@@ -273,19 +355,29 @@ class Ipc:
         into no-ops.
         """
 
-        message = self._request(["get_property", name])
+        message = self._request(
+            ["get_property", name],
+            timeout,
+        )
 
         if message is None or message.get("error") not in (None, "success"):
             return None
 
         return message.get("data")
 
-    def command(self, *command: str) -> str | None:
+    def command(
+        self,
+        *command: str,
+        timeout: float = IPC_TIMEOUT,
+    ) -> str | None:
         """
         Run a command, returning what mpv said went wrong, or None.
         """
 
-        message = self._request(list(command))
+        message = self._request(
+            list(command),
+            timeout,
+        )
 
         if message is None:
             return "mpv is not answering"
@@ -297,26 +389,121 @@ class Ipc:
 
         return str(error)
 
-    def _request(self, command: list) -> dict | None:
+    def observe(
+        self,
+        name: str,
+        timeout: float = IPC_TIMEOUT,
+    ) -> str | None:
+        """
+        Ask mpv to report changes to a property as events.
+        """
+
+        self._property_id += 1
+
+        message = self._request(
+            [
+                "observe_property",
+                self._property_id,
+                name,
+            ],
+            timeout,
+        )
+
+        if message is None:
+            return "mpv is not answering"
+
+        error = message.get("error")
+
+        if error in (None, "success"):
+            return None
+
+        return str(error)
+
+    def poll(
+        self,
+        timeout: float = 0.0,
+    ) -> list[MpvEvent]:
+        """
+        Events mpv sent, waiting up to `timeout` for the first one.
+
+        Everything already queued is returned, followed by whatever else
+        is readable without waiting, so one slow tick drains a burst of
+        property changes together.
+        """
+
+        deadline = time.monotonic() + max(timeout, 0.0)
+
+        if not self._events:
+            line = self._read_line(deadline)
+
+            if line is not None:
+                self._keep_message(line)
+
+        while True:
+            line = self._read_ready()
+
+            if line is None:
+                break
+
+            self._keep_message(line)
+
+        events = self._events
+        self._events = []
+
+        return events
+
+    def messages(
+        self,
+        timeout: float = 0.0,
+    ) -> list[list[str]]:
+        """
+        The `client-message` events mpv has sent, each as its arguments.
+
+        Kept for callers that only care about a key binding; other events
+        stay queued for `poll`.
+        """
+
+        kept: list[list[str]] = []
+
+        for event in self.poll(timeout):
+            if event.name == "client-message":
+                kept.append(list(event.args))
+            else:
+                self._events.append(event)
+
+        return kept
+
+    def _request(
+        self,
+        command: list,
+        timeout: float,
+    ) -> dict | None:
 
         self.request_id += 1
 
+        request_id = self.request_id
+
         request = {
             "command": command,
-            "request_id": self.request_id,
+            "request_id": request_id,
         }
 
-        try:
-            self.socket.sendall((json.dumps(request) + "\n").encode())
+        deadline = time.monotonic() + max(timeout, 0.0)
 
-        except OSError:
-            # mpv is on its way out. The question has no answer worth
-            # having, and failing here would only turn quitting into an
-            # error message.
+        try:
+            payload = json.dumps(request) + "\n"
+
+        except (TypeError, ValueError):
+            return None
+
+        if not self._send(
+            payload,
+            deadline,
+        ):
             return None
 
         while True:
-            line = self._read_line()
+            line = self._read_line(deadline)
 
             if line is None:
                 return None
@@ -327,82 +514,74 @@ class Ipc:
             except ValueError:
                 continue
 
-            if message.get("request_id") == self.request_id:
+            if message.get("request_id") == request_id:
                 return message
 
-            # Not this request's answer: mpv sent something of its own -
-            # a binding's message - while it was answering.
-            self._keep(message)
+            if "event" in message:
+                self._events.append(_event(message))
 
-    def messages(
+    def _send(
         self,
-        timeout: float = 0.0,
-    ) -> list[list[str]]:
-        """
-        The `client-message` events mpv has sent, each as its arguments, and
-        waits up to `timeout` seconds for the first of them.
+        line: str,
+        deadline: float,
+    ) -> bool:
+        data = line.encode()
 
-        This is how a key reaches the run: mpv is told to bind it to
-        `script-message`, and the key is run by mpv whoever took the press -
-        its own window, or the terminal it was started from - so a run only
-        learns about it this way.
+        while data:
+            remaining = deadline - time.monotonic()
 
-        A message that arrived while a property was being asked for is
-        waiting here already, because it was made room for rather than
-        dropped; `timeout` then decides whether to sit on the socket for
-        one that has not come yet.
-        """
+            try:
+                _, writable, _ = select.select(
+                    [],
+                    [self.socket],
+                    [],
+                    max(remaining, 0.0),
+                )
 
-        deadline = time.monotonic() + max(timeout, 0.0)
+            except (OSError, ValueError):
+                return False
 
-        while True:
-            if self._events:
-                found = self._events
-                self._events = []
+            if not writable:
+                return False
 
-                return found
+            try:
+                sent = self.socket.send(data)
+
+            except OSError:
+                return False
+
+            if not sent:
+                return False
+
+            data = data[sent:]
+
+        return True
+
+    def _read_line(
+        self,
+        deadline: float,
+    ) -> str | None:
+
+        while b"\n" not in self.buffer:
+            if self._closed:
+                return None
 
             remaining = deadline - time.monotonic()
 
-            if remaining <= 0:
-                return []
+            try:
+                readable, _, _ = select.select(
+                    [self.socket],
+                    [],
+                    [],
+                    max(remaining, 0.0),
+                )
 
-            readable, _, _ = select.select(
-                [self.socket],
-                [],
-                [],
-                remaining,
-            )
+            except (OSError, ValueError):
+                return None
 
             if not readable:
-                return []
+                return None
 
-            line = self._read_line()
-
-            if line is None:
-                return []
-
-            try:
-                message = json.loads(line)
-
-            except ValueError:
-                continue
-
-            self._keep(message)
-
-    def _keep(self, message: dict) -> None:
-        """
-        Note what mpv sent on its own account, for the next look.
-        """
-
-        if message.get("event") != "client-message":
-            return
-
-        self._events.append([str(argument) for argument in message.get("args") or []])
-
-    def _read_line(self) -> str | None:
-
-        while b"\n" not in self.buffer:
             try:
                 chunk = self.socket.recv(4096)
 
@@ -410,6 +589,7 @@ class Ipc:
                 return None
 
             if not chunk:
+                self._closed = True
                 return None
 
             self.buffer += chunk
@@ -420,6 +600,58 @@ class Ipc:
             "utf-8",
             "replace",
         )
+
+    def _read_ready(self) -> str | None:
+        if b"\n" not in self.buffer:
+            if self._closed:
+                return None
+
+            try:
+                readable, _, _ = select.select(
+                    [self.socket],
+                    [],
+                    [],
+                    0,
+                )
+
+            except (OSError, ValueError):
+                return None
+
+            if not readable:
+                return None
+
+            try:
+                chunk = self.socket.recv(4096)
+
+            except OSError:
+                return None
+
+            if not chunk:
+                self._closed = True
+                return None
+
+            self.buffer += chunk
+
+            if b"\n" not in self.buffer:
+                return None
+
+        line, _, self.buffer = self.buffer.partition(b"\n")
+
+        return line.decode(
+            "utf-8",
+            "replace",
+        )
+
+    def _keep_message(self, line: str) -> None:
+
+        try:
+            message = json.loads(line)
+
+        except ValueError:
+            return
+
+        if "event" in message:
+            self._events.append(_event(message))
 
     def close(self) -> None:
 
@@ -502,18 +734,11 @@ class CacheKey:
     started from both give it the press - and it reports the press back
     through the same socket as a `client-message`, which is the only way a
     key the window took ever reaches the run.
-
-    `wait` is the sleep the player would have taken anyway, spent waiting
-    for mpv to say something instead: a press ends it at once, and a player
-    with nothing to watch sleeps exactly as long as it asked to. It is also
-    where the run's cache work is heard from: the lines are printed here,
-    from the thread that owns the screen, rather than from the worker that
-    said them, and `wait` says whether any of them went over the block.
     """
 
     def __init__(
         self,
-        client: Ipc,
+        client,
         work: CacheWork | None = None,
     ) -> None:
 
@@ -536,6 +761,28 @@ class CacheKey:
                 flush=True,
             )
 
+    def press(self) -> bool:
+        """
+        Run what the key asks for, if this run has anything to ask.
+        """
+
+        if self._work is None or self._work.press is None:
+            return False
+
+        self._work.press()
+
+        return True
+
+    def drain_notes(self) -> list[str]:
+        """
+        The cache work's latest lines, for the owner of the screen to say.
+        """
+
+        if self._work is None:
+            return []
+
+        return self._work.notes()
+
     def wait(
         self,
         seconds: float,
@@ -544,10 +791,8 @@ class CacheKey:
         Spend `seconds` waiting: keep what plays if the key was pressed, and
         say what the cache work has to say.
 
-        True means a line was printed over whatever is drawing, so the
-        caption block has to be drawn again. The wait is taken in steps
-        while those lines are coming, because a line said at the end of a
-        long wait is a line said late.
+        This is the standalone wait used by tests and by callers that do
+        not own an event loop; the session polls the same events itself.
         """
 
         if self._work is None:
@@ -570,15 +815,13 @@ class CacheKey:
             if self._work.press is not None:
                 for message in self._client.messages(step):
                     if message[:1] == [CACHE_MESSAGE]:
-                        # The press says a line of its own - what became of
-                        # it - and the block has to be drawn again over it.
-                        self._work.press()
+                        self.press()
                         said = True
 
             elif step > 0:
                 time.sleep(step)
 
-            for line in self._work.notes():
+            for line in self.drain_notes():
                 say(line)
 
                 said = True
@@ -587,21 +830,83 @@ class CacheKey:
                 return said
 
 
+def stop_process(
+    process,
+    socket_path: Path | None = None,
+) -> None:
+    """
+    End mpv politely, then firmly, then without asking again.
+
+    A running player is first asked to quit over its own IPC, which lets
+    it flush and leave with its usual status. If it has not gone after
+    that, it is terminated, and only a process that ignores both is
+    killed.
+    """
+
+    if process.poll() is not None:
+        return
+
+    if socket_path is not None:
+        client = connect(
+            socket_path,
+            timeout=0.3,
+        )
+
+        if client is not None:
+            with suppress(Exception):
+                client.command("quit")
+
+            client.close()
+
+    deadline = time.monotonic() + QUIT_GRACE_SECONDS
+
+    while process.poll() is None and time.monotonic() < deadline:
+        time.sleep(STOP_POLL_SECONDS)
+
+    if process.poll() is not None:
+        return
+
+    process.terminate()
+
+    deadline = time.monotonic() + QUIT_GRACE_SECONDS
+
+    while process.poll() is None and time.monotonic() < deadline:
+        time.sleep(STOP_POLL_SECONDS)
+
+    if process.poll() is not None:
+        return
+
+    kill = getattr(
+        process,
+        "kill",
+        None,
+    )
+
+    if kill is not None:
+        kill()
+
+    else:
+        process.terminate()
+
+    process.wait()
+
+
 def run_mpv(
     command: list[str],
     positions: Positions | None = None,
     subtitles: PendingSubtitles | None = None,
     rebuild: Callable[[], list[str]] | None = None,
     cache: CacheWork | None = None,
+    observer=None,
 ) -> int:
     """
     Play through mpv, remembering where the item gets to, handing it the
     subtitles once they are ready, and caching it if the key is pressed.
 
-    With none of them, mpv is left entirely to itself, which is what every
-    caller did before resumes, background subtitles and the cache key
-    existed. `rebuild` builds the command again for a retry, which is what a
-    run holding signed stream URLs wants.
+    `rebuild` builds the command again for a retry, which is what a run
+    holding signed stream URLs wants. `observer` is the terminal caption
+    block, when that is how playback is drawn; the session drives it from
+    the same event loop as the mpv connection.
     """
 
     def play() -> int:
@@ -611,6 +916,7 @@ def run_mpv(
             positions,
             subtitles,
             cache,
+            observer,
         )
 
     def refresh() -> int:
@@ -620,6 +926,7 @@ def run_mpv(
             positions,
             subtitles,
             cache,
+            observer,
         )
 
     return retry_load_error(
@@ -633,25 +940,20 @@ def _run_once(
     positions: Positions | None = None,
     subtitles: PendingSubtitles | None = None,
     cache: CacheWork | None = None,
+    observer=None,
 ) -> int:
-
-    if positions is None and subtitles is None and cache is None:
-        return subprocess.run(
-            command,
-            check=False,
-        ).returncode
 
     directory = socket_directory()
 
     socket_path = directory / "mpv.sock"
 
-    command = [
+    full = [
         *command,
         f"--input-ipc-server={socket_path}",
         *start_arguments(positions),
     ]
 
-    process = subprocess.Popen(command)
+    process = subprocess.Popen(full)
 
     try:
         return follow(
@@ -660,13 +962,14 @@ def _run_once(
             positions,
             subtitles,
             cache,
+            observer=observer,
         )
 
     finally:
-        if process.poll() is None:
-            process.terminate()
-
-        process.wait()
+        stop_process(
+            process,
+            socket_path,
+        )
 
         shutil.rmtree(
             directory,
@@ -675,7 +978,7 @@ def _run_once(
 
 
 def attach_subtitles(
-    client: Ipc,
+    client,
     subtitles: PendingSubtitles,
 ) -> bool:
     """
@@ -751,6 +1054,9 @@ def settled_live(
     return value if isinstance(value, GrowingCaptions) else None
 
 
+_UNSET = object()
+
+
 class LiveView:
     """
     mpv's side of captions that arrive while the item plays: where it has
@@ -765,7 +1071,7 @@ class LiveView:
 
     def __init__(
         self,
-        client: Ipc,
+        client,
         live: GrowingCaptions,
     ) -> None:
 
@@ -782,15 +1088,25 @@ class LiveView:
         # item prepared for later has nothing playing to be in step with.
         live.start()
 
-    def pass_over(self) -> None:
+    def pass_over(
+        self,
+        position=_UNSET,
+        edge=_UNSET,
+    ) -> None:
         """
         One look: sample the live edge, say what went wrong once, and hand
         the captions over when there are new ones.
+
+        The session passes the property values it already received as
+        events; a caller that has none leaves them out and they are read
+        once.
         """
 
-        edge = self.client.get("demuxer-cache-time")
+        if edge is _UNSET:
+            edge = self.client.get("demuxer-cache-time")
 
-        position = self.client.get("time-pos")
+        if position is _UNSET:
+            position = self.client.get("time-pos")
 
         seen = edge if edge is not None else position
 
@@ -853,82 +1169,332 @@ class LiveView:
 
 
 def follow(
-    process: subprocess.Popen,
+    process,
     socket_path: Path,
     positions: Positions | None,
     subtitles: PendingSubtitles | None = None,
     cache: CacheWork | None = None,
+    observer=None,
 ) -> int:
     """
-    Write down where mpv is up to while it plays, so a run that ends
-    abruptly still resumes where it stopped - give mpv the subtitles once
-    they are ready - and keep an ear out for the key that caches the item.
+    Drive one mpv process from its IPC events until it exits or the item
+    is finished.
 
-    A broadcast is the case that never becomes ready: its captions are made
-    while it airs, so the file is handed over as soon as the first cues are
-    in it and reloaded each time it grows.
+    The session owns the control loop: it observes the properties it
+    needs instead of asking for them on a timer, keeps every event mpv
+    sends, checkpoints the position on transitions as well as on a wall
+    clock, marks an item played when mpv reaches its end and asks mpv to
+    quit so `keep-open` cannot leave the run sitting at the credits.
+    `observer`, when given, is the terminal caption block: it begins when
+    the subtitles settle and is redrawn from the same loop.
     """
 
     client = connect(socket_path)
 
     if client is None:
+        if observer is not None:
+            print(
+                "    Could not reach mpv over IPC; captions will not be drawn.",
+                flush=True,
+            )
+
         return process.wait()
 
     bind_back(client)
 
     key = CacheKey(client, cache)
 
+    for name in (
+        "time-pos",
+        "duration",
+        "eof-reached",
+        "pause",
+        "demuxer-cache-time",
+    ):
+        client.observe(name)
+
+    if observer is not None:
+        client.observe("mute")
+
     waiting = subtitles is not None
 
+    begun = observer is None or subtitles is None
+
+    live: GrowingCaptions | None = None
     view: LiveView | None = None
 
-    last: tuple[float, float | None, bool] | None = None
+    position: float | None = None
+    duration: float | None = None
+    edge: float | None = None
+    muted = False
+    paused = False
+
+    seen: set[str] = set()
+    finished = False
+    ending_status: int | None = None
+    quit_requested = False
+    checkpoint_due = False
+    last_saved = time.monotonic()
+    last_saved_position: float | None = None
+    reported_failure = False
+
+    def save(eof: bool = False) -> None:
+        nonlocal last_saved, last_saved_position
+
+        if positions is None:
+            return
+
+        if eof:
+            positions.update(
+                position if position is not None else 0.0,
+                duration,
+                eof=True,
+            )
+
+        elif position is not None:
+            positions.update(
+                position,
+                duration,
+            )
+
+        if position is not None:
+            last_saved_position = position
+
+        last_saved = time.monotonic()
+
+    def end(eof: bool = False) -> None:
+        nonlocal finished, ending_status, quit_requested
+
+        if finished:
+            return
+
+        finished = True
+
+        save(eof=eof)
+
+        if eof:
+            ending_status = 0
+
+        if process.poll() is None and not quit_requested:
+            quit_requested = True
+
+            client.command("quit")
 
     try:
         while process.poll() is None:
-            if positions is not None:
-                seconds = client.get("time-pos")
-
-                if seconds is not None:
-                    last = (
-                        float(seconds),
-                        client.get("duration"),
-                        bool(client.get("eof-reached")),
-                    )
-
-                    positions.update(*last)
-
-            if view is not None:
-                view.pass_over()
+            if observer is not None and begun:
+                tick = CAPTION_TICK_SECONDS
 
             elif waiting:
-                live = settled_live(subtitles)
+                tick = SUBTITLES_POLL_SECONDS
 
-                if live is None:
-                    waiting = not attach_subtitles(
-                        client,
-                        subtitles,
-                    )
+            elif view is not None or live is not None:
+                tick = LIVE_TICK_SECONDS
+
+            else:
+                tick = EVENT_TICK_SECONDS
+
+            events = client.poll(tick)
+
+            now = time.monotonic()
+
+            for event in events:
+                if event.name == "client-message":
+                    if (
+                        event.args[:1] == (CACHE_MESSAGE,)
+                        and key.press()
+                        and observer is not None
+                    ):
+                        observer.invalidate()
+
+                    continue
+
+                if event.name == "property-change":
+                    name = event.property
+
+                    seen.add(name)
+
+                    value = event.data
+
+                    if name == "time-pos":
+                        if value is not None:
+                            position = float(value)
+
+                            if checkpoint_due and not finished:
+                                save()
+                                checkpoint_due = False
+
+                    elif name == "duration":
+                        duration = float(value) if value is not None else None
+
+                    elif name == "eof-reached":
+                        if bool(value):
+                            end(eof=True)
+
+                    elif name == "pause":
+                        was_paused = paused
+                        paused = bool(value)
+
+                        if paused and not was_paused and not finished:
+                            save()
+
+                        if not paused:
+                            last_saved = now
+
+                    elif name == "demuxer-cache-time":
+                        edge = float(value) if value is not None else None
+
+                    elif name == "mute":
+                        muted = bool(value)
+
+                    continue
+
+                if event.name == "seek":
+                    checkpoint_due = True
+
+                    continue
+
+                if event.name == "end-file":
+                    if event.reason == "eof":
+                        end(eof=True)
+
+                    elif event.reason == "error" and not finished:
+                        finished = True
+
+                        save()
+
+                        ending_status = LOAD_ERROR
+
+                        if process.poll() is None and not quit_requested:
+                            quit_requested = True
+
+                            client.command("quit")
+
+                    continue
+
+            if ending_status is not None:
+                break
+
+            if waiting and subtitles is not None and subtitles.done_yet():
+                if observer is not None:
+                    failure = subtitles.failure_message()
+
+                    if failure is not None:
+                        print(failure, flush=True)
+
+                        observer.invalidate()
+
+                    settled = subtitles.value()
+
+                    if isinstance(settled, GrowingCaptions):
+                        live = settled
+
+                        live.start()
+
+                    observer.begin(settled)
+
+                    begun = True
+                    waiting = False
+                    reported_failure = False
 
                 else:
-                    waiting = False
-                    view = LiveView(client, live)
+                    live_captions = settled_live(subtitles)
 
-            key.wait(
-                SUBTITLES_POLL_SECONDS if waiting or view is not None else SAVE_SECONDS
-            )
+                    if live_captions is not None:
+                        waiting = False
+                        view = LiveView(
+                            client,
+                            live_captions,
+                        )
 
-        if waiting:
-            attach_subtitles(
-                client,
-                subtitles,
-            )
+                    else:
+                        waiting = not attach_subtitles(
+                            client,
+                            subtitles,
+                        )
 
-        return process.returncode
+            if live is not None and observer is not None:
+                seen_edge = edge if edge is not None else position
+
+                if seen_edge is not None:
+                    live.sample(
+                        now,
+                        float(seen_edge),
+                    )
+
+                notes = live.take_notes()
+
+                if notes:
+                    for note in notes:
+                        print(note, flush=True)
+
+                    observer.invalidate()
+
+                if not reported_failure:
+                    failure = live.failure_message()
+
+                    if failure is not None:
+                        reported_failure = True
+
+                        print(failure, flush=True)
+
+                        observer.invalidate()
+
+            elif view is not None:
+                view.pass_over(
+                    position=position if "time-pos" in seen else _UNSET,
+                    edge=edge if "demuxer-cache-time" in seen else _UNSET,
+                )
+
+            if (
+                checkpoint_due
+                and positions is not None
+                and not finished
+                and position is not None
+            ):
+                save()
+                checkpoint_due = False
+
+            if (
+                positions is not None
+                and not finished
+                and position is not None
+                and not paused
+                and now - last_saved >= SAVE_SECONDS
+                and position != last_saved_position
+            ):
+                save()
+
+            for line in key.drain_notes():
+                say(line)
+
+                if observer is not None:
+                    observer.invalidate()
+
+            if observer is not None and begun and position is not None:
+                observer.render(
+                    position,
+                    duration,
+                    muted,
+                )
+
+        if ending_status is not None:
+            return ending_status
+
+        if process.returncode is not None:
+            return process.returncode
+
+        return process.wait()
 
     finally:
-        if positions is not None and last is not None:
-            positions.update(*last)
+        if positions is not None and position is not None and not finished:
+            positions.update(
+                position,
+                duration,
+            )
+
+        if observer is not None and begun:
+            observer.close()
 
         client.close()
 
@@ -980,6 +1546,155 @@ def streams_message(
         return "    Streams: the stream URL subcast resolved"
 
     return "    Streams: the audio the captions were timed against"
+
+
+def playback_arguments(
+    mode: str,
+    *,
+    mpv: str,
+    url: str,
+    subtitle_path: Path | None,
+    chapters_path: Path | None,
+    quality: int,
+    stream: bool,
+    streams: Streams | None,
+    live: bool,
+    reloading: bool,
+    title: str | None,
+    osc: str,
+    subtitles: PendingSubtitles | None,
+) -> list[str]:
+    """
+    The one mpv command line every playback surface is built from.
+
+    The differences between the surfaces are listed here and nowhere
+    else: whether a window is drawn, how captions are printed, and whether
+    a terminal block owns the screen. The options every surface needs -
+    title, format selection, credentials, chapters and the target - are
+    shared.
+    """
+
+    arguments = [mpv]
+
+    if mode == WINDOW:
+        arguments.extend(
+            [
+                "--force-window=yes",
+                # Appended rather than set, so settings a user keeps for
+                # other scripts survive.
+                (
+                    f"--script-opts-add=osc-visibility={osc},"
+                    f"osc-scalewindowed={OSC_SCALE},"
+                    f"osc-scalefullscreen={OSC_SCALE}"
+                ),
+                # mpv renders these captions itself, over the picture.
+                f"--sub-font-size={SUB_FONT_SIZE}",
+            ]
+        )
+
+    else:
+        arguments.extend(
+            [
+                "--no-video",
+                "--force-window=no",
+            ]
+        )
+
+        if mode == CAPTION_BAR:
+            # The block is ours. mpv prints subtitle text in the terminal
+            # whatever --term-osd says, and would also auto-load the .srt
+            # sitting next to the episode, so both have to be turned off.
+            arguments.extend(
+                [
+                    "--sub-auto=no",
+                    "--term-osd=no",
+                    "--term-status-msg=",
+                    # Informational output would scroll the screen and
+                    # move the rows the block is pinned to; warnings and
+                    # errors still show.
+                    "--msg-level=all=warn",
+                ]
+            )
+
+    if mode != CAPTION_BAR and (live or reloading):
+        # mpv answers every subtitle reload by logging its whole track
+        # list - four lines of terminal, every chunk of a broadcast - so
+        # playback's own logging is turned down for a run whose captions
+        # grow. Only that module: turning every module down takes the
+        # terminal's subtitles with it.
+        arguments.append("--msg-level=cplayer=warn")
+
+    if mode != WINDOW:
+        arguments.append("--cache=yes")
+
+    if title is not None:
+        # What mpv would otherwise call the item is the URL it was
+        # handed, which for a resolved stream is a signed link.
+        arguments.append(f"--force-media-title={title}")
+
+    if streams is None:
+        if mode == WINDOW:
+            arguments.append(
+                f"--ytdl-format=bestvideo[height<={quality}]"
+                f"[protocol^=https]+bestaudio/"
+                f"bestvideo[height<={quality}]+bestaudio/"
+                f"best"
+            )
+
+        if stream:
+            arguments.append("--ytdl=yes")
+
+            if mode != WINDOW:
+                arguments.append(
+                    f"--ytdl-format={LIVE_AUDIO_FORMAT if live else 'bestaudio/best'}",
+                )
+
+            arguments.extend(ytdlp.mpv_arguments())
+
+        target = str(url)
+
+    else:
+        arguments.extend(stream_arguments(streams))
+
+        target = streams.first
+
+    if mode == WINDOW:
+        if subtitle_path is not None:
+            arguments.extend(
+                [
+                    f"--sub-file={subtitle_path}",
+                    "--sid=1",
+                ]
+            )
+
+        elif subtitles is not None:
+            # Ours are on the way, so nothing else should take the screen
+            # in the meantime: the file is added with `sub-add` when it
+            # lands.
+            arguments.append("--sid=no")
+
+    elif mode == TERMINAL_AUDIO:
+        if subtitle_path is not None:
+            arguments.append(f"--sub-file={subtitle_path}")
+
+        if subtitle_path is not None or subtitles is not None:
+            arguments.extend(
+                [
+                    # Print the subtitles in the terminal, and keep the
+                    # status line quiet so it does not redraw them. This
+                    # is set either way: a file added later is printed the
+                    # same.
+                    "--term-osd=force",
+                    "--term-status-msg=",
+                ]
+            )
+
+    if chapters_path is not None:
+        arguments.append(f"--chapters-file={chapters_path}")
+
+    arguments.append(target)
+
+    return arguments
 
 
 def play_with_mpv(
@@ -1044,65 +1759,21 @@ def play_with_mpv(
         streams: Streams | None,
     ) -> list[str]:
 
-        command = [
-            mpv,
-            "--no-video",
-            "--force-window=no",
-            "--cache=yes",
-        ]
-
-        if live or reloading:
-            command.append("--msg-level=cplayer=warn")
-
-        if title is not None:
-            # What mpv would otherwise call the item is the URL it was
-            # handed, which for a resolved stream is a signed link.
-            command.append(f"--force-media-title={title}")
-
-        if streams is None:
-            if stream:
-                command.extend(
-                    [
-                        "--ytdl=yes",
-                        (
-                            f"--ytdl-format={LIVE_AUDIO_FORMAT}"
-                            if live
-                            else "--ytdl-format=bestaudio/best"
-                        ),
-                        *ytdlp.mpv_arguments(),
-                    ]
-                )
-
-            target = str(url)
-
-        else:
-            command.extend(stream_arguments(streams))
-
-            target = streams.first
-
-        if subtitle_path is not None or subtitles is not None:
-            command.extend(
-                [
-                    *(
-                        [f"--sub-file={subtitle_path}"]
-                        if subtitle_path is not None
-                        else []
-                    ),
-                    # Print the subtitles in the terminal, and keep the
-                    # status line quiet so it does not redraw them. This
-                    # is set either way: a file added later is printed the
-                    # same.
-                    "--term-osd=force",
-                    "--term-status-msg=",
-                ]
-            )
-
-        if chapters_path is not None:
-            command.append(f"--chapters-file={chapters_path}")
-
-        command.append(target)
-
-        return command
+        return playback_arguments(
+            TERMINAL_AUDIO,
+            mpv=mpv,
+            url=str(url),
+            subtitle_path=subtitle_path,
+            chapters_path=chapters_path,
+            quality=1080,
+            stream=stream,
+            streams=streams,
+            live=live,
+            reloading=reloading,
+            title=title,
+            osc=OSC_VISIBILITY,
+            subtitles=subtitles,
+        )
 
     def rebuild() -> list[str]:
         # The second attempt drops our streams: mpv extracts the page for
@@ -1187,82 +1858,21 @@ def play_window(
         streams: Streams | None,
     ) -> list[str]:
 
-        command = [
-            mpv,
-            "--force-window=yes",
-            # Appended rather than set, so settings a user keeps for other
-            # scripts survive.
-            (
-                f"--script-opts-add=osc-visibility={osc},"
-                f"osc-scalewindowed={OSC_SCALE},"
-                f"osc-scalefullscreen={OSC_SCALE}"
-            ),
-            # mpv renders these captions itself, over the picture.
-            f"--sub-font-size={SUB_FONT_SIZE}",
-        ]
-
-        if live or reloading:
-            command.append("--msg-level=cplayer=warn")
-
-        if title is not None:
-            # Without this the window is titled after the googlevideo URL
-            # a resolve found, or the page mpv is extracting.
-            command.append(f"--force-media-title={title}")
-
-        if streams is None:
-            # `[protocol^=https]` keeps yt-dlp off YouTube's HLS
-            # renditions: the height filter alone lands on its 1080p
-            # "premium" one, 4600k of HLS where the DASH formats next to
-            # it are 1417k (AV1) and 2130k (VP9) - measured on the video
-            # from the report. The wait before the first frame here is
-            # mpv filling its cache, so it is that bitrate the wait is
-            # made of.
-            #
-            # A broadcast has HLS and nothing else - while it airs and
-            # after it ends - so that filter matches none of its formats
-            # and yt-dlp answers "Requested format is not available",
-            # which is a run that plays nothing. The same request without
-            # the filter is what plays one; `/best` is the fallback for a
-            # source that offers neither.
-            #
-            command.append(
-                f"--ytdl-format=bestvideo[height<={quality}]"
-                f"[protocol^=https]+bestaudio/"
-                f"bestvideo[height<={quality}]+bestaudio/"
-                f"best"
-            )
-
-            if stream:
-                command.append("--ytdl=yes")
-                command.extend(ytdlp.mpv_arguments())
-
-            target = str(url)
-
-        else:
-            command.extend(stream_arguments(streams))
-
-            target = streams.first
-
-        if subtitle_path is not None:
-            command.extend(
-                [
-                    f"--sub-file={subtitle_path}",
-                    "--sid=1",
-                ]
-            )
-
-        elif subtitles is not None:
-            # Ours are on the way, so nothing else should take the screen
-            # in the meantime: the file is added with `sub-add` when it
-            # lands.
-            command.append("--sid=no")
-
-        if chapters_path is not None:
-            command.append(f"--chapters-file={chapters_path}")
-
-        command.append(target)
-
-        return command
+        return playback_arguments(
+            WINDOW,
+            mpv=mpv,
+            url=str(url),
+            subtitle_path=subtitle_path,
+            chapters_path=chapters_path,
+            quality=quality,
+            stream=stream,
+            streams=streams,
+            live=live,
+            reloading=reloading,
+            title=title,
+            osc=osc,
+            subtitles=subtitles,
+        )
 
     def rebuild() -> list[str]:
         # The second attempt drops our streams: mpv extracts the page for

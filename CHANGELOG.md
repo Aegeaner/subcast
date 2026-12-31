@@ -43,8 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   JavaScript challenge solver, so a signed-in extraction can still select
   formats. (`ytdlp.yt_dlp_arguments`, `ytdlp.mpv_arguments`,
   `ytdlp.DEFAULT_BROWSER`, `ytdlp.Cookies`, `cli.run_once`,
-  `player.play_window`, `player.play_with_mpv`, `captionbar._play_once`,
-  `live.manifest_url`, `sources.youtube`)
+  `player.play_window`, `player.play_with_mpv`, `player.playback_arguments`,
+  `captionbar.play`, `live.manifest_url`, `sources.youtube`)
 
 - **A key-driven Rich episode picker.** On a terminal, a listing's episodes
   open in a key-driven view: arrows or `j`/`k` move and `Home`/`End` jump,
@@ -157,6 +157,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the OSD in particular.
 
 ### Changed
+
+- **Playback is driven by mpv's events and resumes reliably.** The player owns
+  one session per playback instead of polling mpv properties on a timer, keeps
+  every event mpv sends rather than only a cache key press, and observes the
+  properties it needs so seeks, pauses and end of file are noticed as they
+  happen. A seek or pause writes the position at once and a retry starts from
+  the latest checkpoint; reaching the end marks the item played and ends the
+  session even under `keep-open=yes`. The terminal caption block is an
+  observer of the same session rather than a second player loop, and a quit
+  asks mpv to leave before terminating or killing it.
 
 - **Modern Python tooling and dependencies.** Runtime and development
   dependencies are updated to their current releases, the minimum Python is

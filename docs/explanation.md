@@ -141,6 +141,14 @@ transcript. A replay resolves again, because a stream URL is found rather than
 kept, and reuses the transcript. Lowering `--quality` helps a video here: a
 smaller stream has less to buffer before the first frame.
 
+Playback is driven by mpv's own events. Subcast observes the properties it
+needs instead of asking for them on a timer, reacts to seeks, pauses and end
+of file as they happen, and keeps every event mpv sends. A seek or a pause
+writes the position at once rather than waiting for the next save tick, so a
+run cut short resumes where it was. Reaching the end marks the item played and
+asks mpv to quit, so a `keep-open` setting cannot leave the session sitting on
+the credits.
+
 ## Streams and formats
 
 At one height, YouTube's formats are ranked by what they cost for the same

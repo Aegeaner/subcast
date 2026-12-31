@@ -8,114 +8,98 @@ from subcast import captionbar, player, ytdlp
 from subcast.subtitles import PendingSubtitles, Prepared
 
 
-def test_the_caption_block_saves_a_position_quit_before_the_save_interval(
+def test_the_caption_block_is_driven_by_the_shared_session(
     monkeypatch,
     tmp_path,
 ):
     """
-    A short item or a quit mid-item still resumes where it stopped: the
-    loop's last reading is written on the way out, not only every few
-    seconds.
+    The terminal block no longer owns mpv's lifecycle: it is an observer
+    the shared session begins once the subtitles settle, draws from and
+    closes when playback ends.
     """
 
-    class Process:
-        looks = 0
-        returncode = 0
+    captured = {}
 
-        def poll(self):
-            self.looks += 1
+    def fake_run(
+        command,
+        positions=None,
+        subtitles=None,
+        rebuild=None,
+        cache=None,
+        observer=None,
+    ):
+        captured.update(
+            command=command,
+            positions=positions,
+            subtitles=subtitles,
+            cache=cache,
+            observer=observer,
+        )
 
-            return None if self.looks == 1 else 0
+        return 0
 
-        def wait(self):
-            return 0
-
-        def terminate(self):
-            pass
-
-    class Client:
-        commands: list[tuple[str, ...]] = []
-
-        def get(self, name):
-            return {
-                "time-pos": 2.0,
-                "duration": 100.0,
-                "eof-reached": False,
-                "mute": False,
-            }.get(name)
-
-        def command(self, *command):
-            self.commands.append(command)
-
-            return None
-
-        def close(self):
-            pass
-
-    client = Client()
-
-    monkeypatch.setattr(captionbar, "connect", lambda path: client)
-    monkeypatch.setattr(captionbar, "terminal_size", lambda: (80, 24))
-    monkeypatch.setattr(captionbar, "draw", lambda *args, **kwargs: "")
-    monkeypatch.setattr(player.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(captionbar, "mpv_path", lambda: "mpv")
+    monkeypatch.setattr(captionbar, "supports_scaled_text", lambda: True)
+    monkeypatch.setattr(captionbar, "run_mpv", fake_run)
 
     positions = player.Positions(tmp_path / "abc123")
-
-    captionbar._follow(
-        Process(),
-        tmp_path / "mpv.sock",
-        PendingSubtitles.finished(
-            Prepared(
-                srt_path=Path("/tmp/example.srt"),
-                chapters_path=None,
-                cues=[],
-                segments=[],
-            )
-        ),
-        1,
-        positions=positions,
+    subtitles = PendingSubtitles.finished(
+        Prepared(
+            srt_path=Path("/tmp/example.srt"),
+            chapters_path=None,
+            cues=[],
+            segments=[],
+        )
     )
 
-    assert player.Positions(tmp_path / "abc123").start == 2.0
-    assert ("keybind", player.BACK_KEY, "quit") in client.commands
+    assert (
+        captionbar.play(
+            Path("/tmp/example.mp3"),
+            subtitles,
+            positions=positions,
+        )
+        == 0
+    )
+
+    assert isinstance(captured["observer"], captionbar.CaptionBlock)
+    assert captured["positions"] is positions
+    assert captured["subtitles"] is subtitles
+    assert "--cache=yes" in captured["command"]
+    assert "--term-osd=no" in captured["command"]
 
 
-def test_the_terminal_caption_player_hands_mpv_the_runs_cookies(
-    monkeypatch,
-    tmp_path,
-):
-    class Process:
-        def poll(self):
-            return 0
-
-        def wait(self):
-            return 0
-
-        def terminate(self):
-            pass
-
+def test_the_terminal_caption_player_hands_mpv_the_runs_cookies(monkeypatch):
     commands: list[list[str]] = []
 
     monkeypatch.setattr(captionbar, "mpv_path", lambda: "mpv")
-    monkeypatch.setattr(captionbar, "socket_directory", lambda: tmp_path)
+    monkeypatch.setattr(captionbar, "supports_scaled_text", lambda: True)
     monkeypatch.setattr(
-        captionbar.subprocess,
-        "Popen",
-        lambda command: commands.append(command) or Process(),
+        captionbar,
+        "run_mpv",
+        lambda command, *args, **kwargs: commands.append(command) or 0,
     )
-    monkeypatch.setattr(captionbar, "_follow", lambda *args, **kwargs: 0)
 
     with ytdlp.using(ytdlp.Cookies(from_browser="firefox")):
-        captionbar._play_once(
+        captionbar.play(
             Path("/tmp/example.mp3"),
-            None,
-            None,
-            1,
-            True,
-            None,
+            PendingSubtitles.finished(
+                Prepared(
+                    srt_path=Path("/tmp/example.srt"),
+                    chapters_path=None,
+                    cues=[],
+                    segments=[],
+                )
+            ),
+            stream=True,
         )
 
-    assert "--ytdl-raw-options-add=cookies-from-browser=firefox" in commands[0]
+    command = commands[0]
+
+    assert "--ytdl-raw-options-add=cookies-from-browser=firefox" in command
+    assert "--ytdl=yes" in command
+    assert "--ytdl-format=bestaudio/best" in command
+    assert "--msg-level=all=warn" in command
+    assert "--sub-auto=no" in command
 
 
 def test_frame_shows_the_segment_title_above_the_dialogue():
