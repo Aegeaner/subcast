@@ -498,10 +498,15 @@ def test_choose_uses_the_key_screen_when_keys_are_given():
     assert chosen.key == "two"
 
 
-def test_an_old_cache_names_its_show_from_the_listing(
+def test_an_old_cache_names_its_show_from_the_listing_without_network(
     monkeypatch,
     tmp_path: Path,
 ):
+    """
+    Listing the cache must not make a request: an old cache is named from
+    the kept listing's own URL slug instead.
+    """
+
     cache = in_cache(monkeypatch, tmp_path)
 
     directory = cache / "acast"
@@ -530,18 +535,7 @@ def test_an_old_cache_names_its_show_from_the_listing(
         def episodes(self, url: str) -> list[Media]:
             calls.append(url)
 
-            return [
-                Media(
-                    source="acast",
-                    key="clip",
-                    title="Episode One",
-                    url="https://example.test/clip.mp3",
-                    kind="audio",
-                    stream=False,
-                    show="Example Show",
-                    published=PUBLISHED,
-                )
-            ]
+            raise AssertionError("the cache list must not fetch a listing")
 
     monkeypatch.setattr(
         cached,
@@ -553,13 +547,60 @@ def test_an_old_cache_names_its_show_from_the_listing(
 
     assert len(found) == 1
     assert found[0].show == "Example Show"
-    assert found[0].published == PUBLISHED
+    assert found[0].published is None
     assert "Example Show" in cached.format_line(1, found[0])
-    assert calls == ["https://shows.acast.com/example-show"]
+    assert calls == []
 
-    cached.entries()
 
-    assert len(calls) == 1
+def test_a_cached_item_without_a_recorded_show_uses_the_listing_slug(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    An item whose metadata predates the show field is named from its kept
+    listing without touching the network.
+    """
+
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(
+        cache,
+        "rte",
+        "clip",
+        "Episode One",
+        show="",
+        published=None,
+    )
+
+    listing.save(
+        "rte",
+        "https://www.rte.ie/radio/radio1/sunday-miscellany/",
+        None,
+        [
+            Media(
+                source="rte",
+                key="clip",
+                title="Episode One",
+                url="https://example.test/clip.mp3",
+                kind="audio",
+                stream=False,
+            )
+        ],
+    )
+
+    class Source:
+        def episodes(self, url: str) -> list[Media]:
+            raise AssertionError("the cache list must not fetch a listing")
+
+    monkeypatch.setattr(
+        cached,
+        "_source_for",
+        lambda name: Source(),
+    )
+
+    found = cached.entries()
+
+    assert found[0].show == "Sunday Miscellany"
 
 
 def test_a_listing_url_slug_names_a_show_when_the_listing_cannot_be_read(
@@ -590,10 +631,10 @@ def test_a_listing_url_slug_names_a_show_when_the_listing_cannot_be_read(
 
     class Source:
         def episodes(self, url: str) -> list[Media]:
-            raise RuntimeError("offline")
+            raise AssertionError("the cache list must not fetch a listing")
 
         def listing_title(self, url: str) -> str:
-            raise RuntimeError("offline")
+            raise AssertionError("the cache list must not fetch a listing")
 
     monkeypatch.setattr(
         cached,

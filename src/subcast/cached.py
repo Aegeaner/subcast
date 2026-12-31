@@ -14,7 +14,6 @@ import json
 import re
 import sys
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -217,13 +216,7 @@ def entries(
             if entry is not None:
                 entries_here.append(_with_play_state(entry, directory, key))
 
-        found.extend(
-            _enrich(
-                directory.name,
-                entries_here,
-                listings,
-            )
-        )
+        found.extend(entries_here)
 
     found.sort(
         key=lambda entry: (entry.published or 0.0, entry.touched),
@@ -269,154 +262,6 @@ class _Listed:
 
     item: dict
     url: str
-
-
-def _enrich(
-    source_name: str,
-    entries: list[Entry],
-    listings: dict[str, _Listed],
-) -> list[Entry]:
-    """
-    Name the show of an entry whose cache predates recorded show metadata.
-
-    An item cached before metadata kept the channel title still has the
-    listing URL it was chosen from. Reading that listing through its own
-    source supplies the show, and the publish date when the feed states
-    one; that is written into the item's metadata so the next run needs no
-    network. When the listing cannot be read, a slug in its URL is used
-    for display without writing it down.
-    """
-
-    needing: dict[str, list[Entry]] = {}
-
-    for entry in entries:
-        if entry.show:
-            continue
-
-        listed = listings.get(entry.key)
-
-        if listed is None or not listed.url:
-            continue
-
-        needing.setdefault(listed.url, []).append(entry)
-
-    if not needing:
-        return entries
-
-    source = _source_for(source_name)
-    fetched = _fetch_listings(source, list(needing)) if source is not None else {}
-    updated: dict[int, Entry] = {}
-
-    for url, group in needing.items():
-        by_key, title = fetched.get(url, ({}, ""))
-
-        for entry in group:
-            media = by_key.get(entry.key)
-            show = entry.show
-            published = entry.published
-            duration = entry.duration
-            real = False
-
-            if media is not None:
-                if media.show:
-                    show = media.show
-                    real = True
-
-                if published is None and media.published is not None:
-                    published = media.published
-                    real = True
-
-                if duration is None and media.duration is not None:
-                    duration = media.duration
-
-            if not show and title:
-                show = title
-                real = True
-
-            if not show:
-                show = _name_from_url(url)
-
-            if (show, published, duration) == (
-                entry.show,
-                entry.published,
-                entry.duration,
-            ):
-                continue
-
-            changed = replace(
-                entry,
-                show=show,
-                published=published,
-                duration=duration,
-            )
-            updated[id(entry)] = changed
-
-            if real:
-                meta.remember(changed.media())
-
-    return [updated.get(id(entry), entry) for entry in entries]
-
-
-def _fetch_listings(
-    source,
-    urls: list[str],
-) -> dict[str, tuple[dict[str, Media], str]]:
-    """
-    Read each listing a source names, in parallel when there is more than
-    one, and answer its items by key and its title.
-    """
-
-    if len(urls) == 1:
-        return {urls[0]: _fetch_listing(source, urls[0])}
-
-    found: dict[str, tuple[dict[str, Media], str]] = {}
-
-    with ThreadPoolExecutor(max_workers=min(8, len(urls))) as pool:
-        jobs = {pool.submit(_fetch_listing, source, url): url for url in urls}
-
-        for job in as_completed(jobs):
-            found[jobs[job]] = job.result()
-
-    return found
-
-
-def _fetch_listing(
-    source,
-    url: str,
-) -> tuple[dict[str, Media], str]:
-    """
-    One listing's items by key, or the title the listing calls itself.
-
-    A failed read is not an error in the cached list: it means the URL
-    slug stands in for the show this run.
-    """
-
-    try:
-        items = source.episodes(url)
-
-    except Exception:
-        items = []
-
-    if items:
-        return {item.key: item for item in items}, items[0].show
-
-    naming = getattr(
-        source,
-        "listing_title",
-        None,
-    )
-
-    if naming is not None:
-        try:
-            title = naming(url)
-
-        except Exception:
-            title = ""
-
-        if title:
-            return {}, title
-
-    return {}, ""
 
 
 def _name_from_url(
@@ -497,19 +342,42 @@ def _entry(
         key,
     )
 
+    listed = listings.get(key)
+
     if known is not None and known.title.strip():
+        show = known.show
+        published = known.published
+        duration = known.duration
+        url = known.url
+
+        if listed is not None:
+            item = listed.item
+
+            if not show and isinstance(item.get("show"), str):
+                show = item["show"]
+
+            if published is None and isinstance(item.get("published"), (int, float)):
+                published = float(item["published"])
+
+            if duration is None and isinstance(item.get("duration"), (int, float)):
+                duration = float(item["duration"])
+
+            if not url and isinstance(item.get("url"), str):
+                url = item["url"]
+
+        if not show:
+            show = _name_from_url(listed.url if listed is not None else url)
+
         return Entry(
             source=source,
             key=key,
             title=known.title,
-            show=known.show,
-            published=known.published,
-            duration=known.duration,
-            url=known.url,
+            show=show,
+            published=published,
+            duration=duration,
+            url=url,
             touched=touched,
         )
-
-    listed = listings.get(key)
 
     if listed is None:
         return None
@@ -525,11 +393,14 @@ def _entry(
     published = item.get("published")
     duration = item.get("duration")
 
+    if not isinstance(show, str) or not show:
+        show = _name_from_url(listed.url)
+
     return Entry(
         source=source,
         key=key,
         title=title,
-        show=show if isinstance(show, str) else "",
+        show=show,
         published=(float(published) if isinstance(published, (int, float)) else None),
         duration=float(duration) if isinstance(duration, (int, float)) else None,
         url=url if isinstance(url, str) else "",

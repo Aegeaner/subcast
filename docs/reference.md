@@ -27,7 +27,7 @@ in the terminal's scrollback.
 | --- | --- |
 | `/list` | The saved feeds with the source each is read by: `--feeds`. |
 | `/feed [<name or number>]` | Open a feed and choose what to play: `--feed <name> --pick --subs`. With no name, `morning`, the feed a run with no URL opens. |
-| `/cached` | List the cached episodes from every source still inside their cache lifetime, with their show, publish date, title and play state, and choose one with the arrow keys: `--cached`. Press `d` on a played episode to hide it from this list; its cached files stay until the cache lifetime drops them. |
+| `/cached` | List the cached episodes from every source still inside their cache lifetime, with their show, publish date, title and play state, and choose one with the arrow keys: `--cached`. The list is read from local cache files and makes no network request; an older cache is named through its kept listing. Press `d` on a played episode to hide it from this list; its cached files stay until the cache lifetime drops them. |
 | `/add <alias> <url>` | Keep a feed under an alias: `--add-feed --name <alias> <url>`. A name that already means another URL is refused. |
 | `/remove <alias>` | Forget a feed: `--remove-feed <alias>`. |
 | `/help [<command>]` | Print the commands, or one of them with the command line it is the same as. |
@@ -64,7 +64,7 @@ shell.
 | `--search QUERY` | Search YouTube instead of taking a URL. |
 | `--feed NAME` | Open a saved feed, by name or by its number in `--feeds`. With no URL, the feed called `morning` is the one opened. |
 | `--feeds` | List the saved feeds with the source each is read by, then stop. |
-| `--cached` | List the cached episodes from every source whose cache lifetime has not expired, with their show, publish date, title and play state, and choose one with the arrow keys. The episode plays from the cache under the same key, so its saved position resumes, and an episode played to the end is marked played. Press `d` on an episode played to the end or left partway to hide it from this list; its cached files stay until the cache lifetime drops them, and an unplayed episode is kept. |
+| `--cached` | List the cached episodes from every source whose cache lifetime has not expired, with their show, publish date, title and play state, and choose one with the arrow keys. The list is read from local cache files and makes no network request. The episode plays from the cache under the same key, so its saved position resumes, and an episode played to the end is marked played. Press `d` on an episode played to the end or left partway to hide it from this list; its cached files stay until the cache lifetime drops them, and an unplayed episode is kept. |
 | `--add-feed` | Save the URL as a feed: a YouTube playlist or channel, an RTÉ programme, a BBC Audio programme, category or schedule, a Bloomberg podcast series, an Acast show page or a publisher's page it serves, or any podcast feed. Named by `--name`, or after the listing. A name that already means another URL is refused. |
 | `--name NAME` | The name `--add-feed` saves the feed under, which is the alias `--feed` asks for it by. |
 | `--remove-feed NAME` | Forget the feed called `NAME`. |

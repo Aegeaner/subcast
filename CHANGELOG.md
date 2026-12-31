@@ -195,6 +195,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`/cached` no longer waits on the network.** Listing cached items read the
+  source of an old cache's missing show through its listing URL, so a slow or
+  unreachable site - for example behind a VPN - blocked the whole command
+  before the list appeared. The list now reads local metadata, kept listings
+  and URL slugs only and makes no network request; an older cache is named
+  through its kept listing or listing URL, and the list appears immediately
+  offline.
+
 - **A cached episode returns to its episode list while caching runs in the
   background, and is marked as cached.** Marking entries to download in the
   episode list cached them and then left the feed for the prompt. The list now
