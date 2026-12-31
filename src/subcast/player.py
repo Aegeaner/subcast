@@ -64,6 +64,18 @@ FINISHED_SECONDS = 15.0
 # mpv gives up on the first one.
 LOAD_ERROR = 2
 
+# A recording stalled for this long without a frame steps down one rung of
+# the quality ladder and restarts at the same position. Startup and seeks
+# do not count: only a stall after playback is under way.
+ADAPTIVE_STALL_SECONDS = 5.0
+
+# The status the session returns when it stopped playback for a lower
+# quality; never reaches the command line because play_window restarts.
+ADAPTIVE_DOWNGRADE = 75
+
+# Heights a stalled video steps down through, highest first.
+QUALITY_LADDER = (2160, 1440, 1080, 720, 480, 360, 240, 144)
+
 # What mpv is asked for when only the sound of a broadcast is wanted. A live
 # item has no audio-only format at all - its formats are muxed - so the
 # cheapest one carrying sound is the cheapest way at the audio.
@@ -259,6 +271,17 @@ def buffer_profile(
     name = f"{kind}-live" if live else f"{kind}-network" if network else f"{kind}-local"
 
     return BUFFER_PROFILES[name]
+
+
+def lower_quality(quality: int) -> int | None:
+    """
+    The next lower height on the ladder below `quality`, or None at the
+    floor.
+    """
+
+    below = [height for height in QUALITY_LADDER if height < quality]
+
+    return max(below) if below else None
 
 
 @dataclass(frozen=True)
@@ -1179,6 +1202,7 @@ def run_mpv(
     cache: CacheWork | None = None,
     observer=None,
     report: PlaybackReport | None = None,
+    adaptive: bool = False,
 ) -> int:
     """
     Play through mpv, remembering where the item gets to, handing it the
@@ -1199,6 +1223,7 @@ def run_mpv(
             cache,
             observer,
             report,
+            adaptive,
         )
 
     def refresh() -> int:
@@ -1210,6 +1235,7 @@ def run_mpv(
             cache,
             observer,
             report,
+            adaptive,
         )
 
     return retry_load_error(
@@ -1225,6 +1251,7 @@ def _run_once(
     cache: CacheWork | None = None,
     observer=None,
     report: PlaybackReport | None = None,
+    adaptive: bool = False,
 ) -> int:
 
     directory = socket_directory()
@@ -1251,6 +1278,7 @@ def _run_once(
             cache,
             observer=observer,
             report=report,
+            adaptive=adaptive,
         )
 
     finally:
@@ -1502,6 +1530,7 @@ def follow(
     cache: CacheWork | None = None,
     observer=None,
     report: PlaybackReport | None = None,
+    adaptive: bool = False,
 ) -> int:
     """
     Drive one mpv process from its IPC events until it exits or the item
@@ -1560,6 +1589,7 @@ def follow(
     muted = False
     paused = False
     buffering = False
+    buffered_since: float | None = None
 
     seen: set[str] = set()
     finished = False
@@ -1662,6 +1692,15 @@ def follow(
                             ):
                                 report.mark_playback()
 
+                            if (
+                                adaptive
+                                and buffering
+                                and buffered_since is None
+                                and not finished
+                                and position > 0
+                            ):
+                                buffered_since = now
+
                             if checkpoint_due and not finished:
                                 save()
                                 checkpoint_due = False
@@ -1692,6 +1731,12 @@ def follow(
                                 now,
                             )
 
+                        if not buffering:
+                            buffered_since = None
+
+                        elif adaptive and position is not None and position > 0:
+                            buffered_since = now
+
                     elif name == "demuxer-cache-time":
                         edge = float(value) if value is not None else None
 
@@ -1714,6 +1759,7 @@ def follow(
 
                 if event.name == "seek":
                     checkpoint_due = True
+                    buffered_since = None
 
                     continue
 
@@ -1747,6 +1793,30 @@ def follow(
                     continue
 
             if ending_status is not None:
+                break
+
+            if (
+                adaptive
+                and buffering
+                and position is not None
+                and position > 0
+                and not finished
+                and buffered_since is not None
+                and now - buffered_since >= ADAPTIVE_STALL_SECONDS
+            ):
+                save()
+                finished = True
+
+                if report is not None:
+                    report.mark_ended("buffering")
+
+                ending_status = ADAPTIVE_DOWNGRADE
+
+                if process.poll() is None and not quit_requested:
+                    quit_requested = True
+
+                    client.command("quit")
+
                 break
 
             if waiting and subtitles is not None and subtitles.done_yet():
@@ -2231,6 +2301,7 @@ def play_window(
     osc: str = OSC_VISIBILITY,
     cache: CacheWork | None = None,
     report: PlaybackReport | None = None,
+    streams_at: Callable[[int], Streams | None] | None = None,
 ) -> int:
     """
     Play video in an mpv window, with the subtitles we produced.
@@ -2260,6 +2331,11 @@ def play_window(
 
     `cache` is what the key that caches the item asks for (`CacheKey`),
     bound to mpv's own keyboard so it works while the window has it.
+
+    A network video that stays stalled after playback has started steps
+    down one rung of the quality ladder and restarts at the same position;
+    `streams_at` asks for the lower streams, when the caller can resolve
+    them. A broadcast and a local file are left alone.
     """
 
     mpv = mpv_path()
@@ -2283,6 +2359,7 @@ def play_window(
 
     def command_for(
         streams: Streams | None,
+        cap: int,
     ) -> list[str]:
 
         return playback_arguments(
@@ -2291,7 +2368,7 @@ def play_window(
             url=str(url),
             subtitle_path=subtitle_path,
             chapters_path=chapters_path,
-            quality=quality,
+            quality=cap,
             stream=stream,
             streams=streams,
             live=live,
@@ -2301,11 +2378,36 @@ def play_window(
             subtitles=subtitles,
         )
 
-    def rebuild() -> list[str]:
-        # The second attempt drops our streams: mpv extracts the page for
-        # itself, which is the path that always works.
+    def plan_downgrade(
+        current_streams: Streams | None,
+        cap: int,
+    ) -> tuple[int, Streams | None] | None:
+        lower = lower_quality(cap)
 
-        return command_for(None)
+        if live or lower is None:
+            return None
+
+        target = current_streams.first if current_streams is not None else str(url)
+
+        if not is_network(target):
+            return None
+
+        if current_streams is None:
+            return (lower, None) if stream else None
+
+        if streams_at is None:
+            return None
+
+        try:
+            lower_streams = streams_at(lower)
+
+        except Exception:
+            lower_streams = None
+
+        if lower_streams is None and not stream:
+            return None
+
+        return lower, lower_streams
 
     if report is not None:
         report.profile = buffer_profile(
@@ -2314,20 +2416,48 @@ def play_window(
             live=live,
             network=(streams is not None or is_network(url)),
         ).name
-        report.format = chosen_format(
-            WINDOW,
-            url,
-            stream,
-            streams,
-            quality,
-            live,
+
+    current = quality
+    current_streams = streams
+
+    while True:
+        plan = plan_downgrade(current_streams, current)
+
+        if report is not None:
+            report.format = chosen_format(
+                WINDOW,
+                url,
+                stream,
+                current_streams,
+                current,
+                live,
+            )
+
+        def rebuild(cap=current) -> list[str]:
+            # The second attempt drops our streams: mpv extracts the page
+            # for itself, which is the path that always works.
+
+            return command_for(None, cap)
+
+        status = run_mpv(
+            command_for(current_streams, current),
+            positions,
+            subtitles,
+            rebuild=(rebuild if current_streams is not None else None),
+            cache=cache,
+            report=report,
+            adaptive=plan is not None,
         )
 
-    return run_mpv(
-        command_for(streams),
-        positions,
-        subtitles,
-        rebuild=(rebuild if streams is not None else None),
-        cache=cache,
-        report=report,
-    )
+        if status != ADAPTIVE_DOWNGRADE or plan is None:
+            return status
+
+        lower, lower_streams = plan
+
+        print(
+            f"    Playback stalled; lowering quality to {lower}p.",
+            flush=True,
+        )
+
+        current = lower
+        current_streams = lower_streams

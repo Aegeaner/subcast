@@ -8,6 +8,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Adaptive video quality.** A network video that has started and then stalls
+  waiting for its buffer saves its position, lowers one rung on the height
+  ladder and restarts there. The height cap is the top rung, broadcasts and
+  local files are unchanged, and a source that cannot supply a lower stream
+  keeps the current one. Captions and the transcript are reused across the
+  restart. (`player.lower_quality`, `player.follow`, `player.play_window`,
+  `cli.play_item`)
+
 - **`/cached` lists and plays cached episodes.** The shell command lists
   cached episodes from every source whose cache lifetime has not expired,
   names the show and publish date of each when known, and lets you choose one
@@ -169,9 +177,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   network, and live or recorded, and a stream that fails with a transient
   network or signed-URL error is retried once where a missing local file is
   not. The terminal caption block is an observer of the same session rather
-  than a second player loop. Quality stays fixed for a run: adaptive bitrate
-  switching is rejected and is not planned
-  (`docs/adr/0004-no-adaptive-quality.md`).
+  than a second player loop.
 
 - **Modern Python tooling and dependencies.** Runtime and development
   dependencies are updated to their current releases, the minimum Python is

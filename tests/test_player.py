@@ -926,6 +926,152 @@ def test_quality_policy_selects_the_window_and_audio_formats():
     assert policy.audio_format(live=True) == player.LIVE_AUDIO_FORMAT
 
 
+def test_lower_quality_walks_the_ladder():
+    assert player.lower_quality(1080) == 720
+    assert player.lower_quality(1440) == 1080
+    assert player.lower_quality(1000) == 720
+    assert player.lower_quality(200) == 144
+    assert player.lower_quality(144) is None
+
+
+def test_a_sustained_stall_steps_down_and_saves_the_position(
+    monkeypatch,
+    tmp_path,
+):
+    monkeypatch.setattr(player, "ADAPTIVE_STALL_SECONDS", 0)
+
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 10.0),
+            prop("paused-for-cache", True),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+
+    assert (
+        player.follow(
+            Running(looks=5),
+            tmp_path / "mpv.sock",
+            positions,
+            adaptive=True,
+        )
+        == player.ADAPTIVE_DOWNGRADE
+    )
+    assert positions.start == 10.0
+    assert ("quit",) in client.commands
+
+
+def test_a_stall_before_the_threshold_does_not_downgrade(monkeypatch, tmp_path):
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 10.0),
+            prop("paused-for-cache", True),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+
+    assert (
+        player.follow(
+            Running(),
+            tmp_path / "mpv.sock",
+            positions,
+            adaptive=True,
+        )
+        == 0
+    )
+    assert positions.start == 10.0
+
+
+def test_play_window_restarts_a_stalled_video_lower(monkeypatch, capsys):
+    monkeypatch.setattr(player, "mpv_path", lambda: "mpv")
+
+    calls: list[tuple[list[str], dict]] = []
+    statuses = iter([player.ADAPTIVE_DOWNGRADE, 0])
+
+    def fake_run(command, *args, **kwargs):
+        calls.append((command, kwargs))
+
+        return next(statuses)
+
+    monkeypatch.setattr(player, "run_mpv", fake_run)
+
+    assert (
+        player.play_window(
+            "https://example.test/watch",
+            stream=True,
+            quality=1080,
+        )
+        == 0
+    )
+
+    assert len(calls) == 2
+    assert any("height<=1080" in argument for argument in calls[0][0])
+    assert any("height<=720" in argument for argument in calls[1][0])
+    assert calls[0][1]["adaptive"] is True
+    assert calls[1][1]["adaptive"] is True
+    assert "lowering quality to 720p" in capsys.readouterr().out
+
+
+def test_play_window_downgrades_resolved_streams(monkeypatch):
+    monkeypatch.setattr(player, "mpv_path", lambda: "mpv")
+
+    calls: list[list[str]] = []
+    statuses = iter([player.ADAPTIVE_DOWNGRADE, 0])
+
+    def fake_run(command, *args, **kwargs):
+        calls.append(command)
+
+        return next(statuses)
+
+    monkeypatch.setattr(player, "run_mpv", fake_run)
+
+    assert (
+        player.play_window(
+            "https://example.test/watch",
+            stream=True,
+            quality=1080,
+            streams=Streams(
+                video="https://example.test/video-1080",
+                audio=None,
+            ),
+            streams_at=lambda cap: Streams(
+                video=f"https://example.test/video-{cap}",
+                audio=None,
+            ),
+        )
+        == 0
+    )
+
+    assert "--ytdl=no" in calls[0]
+    assert "https://example.test/video-1080" in calls[0]
+    assert "https://example.test/video-720" in calls[1]
+
+
+def test_live_and_local_playback_do_not_adapt(monkeypatch):
+    monkeypatch.setattr(player, "mpv_path", lambda: "mpv")
+
+    seen: list[bool] = []
+
+    monkeypatch.setattr(
+        player,
+        "run_mpv",
+        lambda command, *args, **kwargs: seen.append(kwargs["adaptive"]) or 0,
+    )
+
+    player.play_window(
+        "https://example.test/live",
+        stream=True,
+        live=True,
+    )
+    player.play_window("/tmp/example.mp4", stream=True)
+
+    assert seen == [False, False]
+
+
 def test_a_retry_starts_from_the_latest_checkpoint(tmp_path):
     positions = player.Positions(tmp_path / "abc123")
 

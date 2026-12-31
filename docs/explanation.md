@@ -157,12 +157,15 @@ file that is not there is not. The session records the time to first play,
 buffer stalls and the format it asked for, for tuning; nothing is sent
 anywhere.
 
-The quality is fixed for the run. Subcast caps the height and lets yt-dlp rank
-codecs at that height, but it does not switch quality while an item plays:
-mpv is handed formats rather than an adaptation manifest it could switch, and
-a reload at another height would interrupt playback and risk captions timed
-against another copy. Changing quality is a new run. This is recorded as a
-decision not to build adaptive quality in `docs/adr/0004-no-adaptive-quality.md`.
+Video quality adapts when a network stream cannot keep up. A video that has
+started and then spends a sustained stall waiting for its buffer saves its
+position, moves down one rung of the height ladder and restarts there. The
+height cap is the top rung, a broadcast or local file is left alone, and a
+source that cannot supply a lower stream keeps the current one. Each stall
+steps down at most one rung, so playback reaches the floor without a restart
+loop; captions are timed absolutely and the transcript is reused, so the
+restart does not lose them. This is recorded in
+`docs/adr/0005-adaptive-quality.md`.
 
 ## Streams and formats
 

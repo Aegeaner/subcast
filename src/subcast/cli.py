@@ -1576,6 +1576,12 @@ def play_item(
             cache=cache,
         )
 
+    def streams_at(cap: int):
+        if media.cached:
+            return None
+
+        return QualityPolicy(cap).streams(media, audio_only=False)
+
     return play_window(
         target,
         None,
@@ -1590,6 +1596,7 @@ def play_item(
         title=media.title,
         osc=args.osc,
         cache=cache,
+        streams_at=streams_at,
     )
 
 

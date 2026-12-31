@@ -71,7 +71,7 @@ shell.
 | `--save` | Download into `~/Videos/<source>/` instead of streaming, then stop. |
 | `--no-play` | Prepare everything and start no player. |
 | `--audio-only` | Play the audio with terminal captions instead of video in a window. |
-| `--quality HEIGHT` | Maximum video height for streaming and `--save`. Default `1080`. |
+| `--quality HEIGHT` | Maximum video height for streaming and `--save`. Default `1080`. A network video that stalls steps down to the next lower height and resumes at the same position. |
 | `--cookies-from-browser BROWSER` | Read YouTube cookies from this browser, with an optional profile after a colon, as yt-dlp does. Default `brave`. Every yt-dlp run and mpv's yt-dlp use the same cookies. Mutually exclusive with `--cookies`. |
 | `--cookies FILE` | Read YouTube cookies from a Netscape-format cookie file instead of a browser. Mutually exclusive with `--cookies-from-browser`. |
 | `--osc {always,auto,never}` | What mpv's on-screen controller does while a video plays: kept on screen (default), shown when the mouse moves, or never drawn. It is the title bar of a window the compositor does not decorate, and it names the item. |
