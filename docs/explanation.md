@@ -142,12 +142,27 @@ kept, and reuses the transcript. Lowering `--quality` helps a video here: a
 smaller stream has less to buffer before the first frame.
 
 Playback is driven by mpv's own events. Subcast observes the properties it
-needs instead of asking for them on a timer, reacts to seeks, pauses and end
-of file as they happen, and keeps every event mpv sends. A seek or a pause
-writes the position at once rather than waiting for the next save tick, so a
-run cut short resumes where it was. Reaching the end marks the item played and
-asks mpv to quit, so a `keep-open` setting cannot leave the session sitting on
-the credits.
+needs instead of asking for them on a timer, reacts to seeks, pauses, end of
+file and buffer underruns as they happen, and keeps every event mpv sends.
+A seek or a pause writes the position at once rather than waiting for the next
+save tick, so a run cut short resumes where it was. Reaching the end marks the
+item played and asks mpv to quit, so a `keep-open` setting cannot leave the
+session sitting on the credits.
+
+Each playing surface gets a buffer sized for what it plays: a shallower window
+for a broadcast than for a recording, and small byte bounds for sound. Startup
+waits for nothing, while a stall fills to a hysteresis target before resuming.
+A stream that fails in a way another attempt could cure is retried; a local
+file that is not there is not. The session records the time to first play,
+buffer stalls and the format it asked for, for tuning; nothing is sent
+anywhere.
+
+The quality is fixed for the run. Subcast caps the height and lets yt-dlp rank
+codecs at that height, but it does not switch quality while an item plays:
+mpv is handed formats rather than an adaptation manifest it could switch, and
+a reload at another height would interrupt playback and risk captions timed
+against another copy. Changing quality is a new run. This is recorded as a
+decision not to build adaptive quality in `docs/adr/0004-no-adaptive-quality.md`.
 
 ## Streams and formats
 

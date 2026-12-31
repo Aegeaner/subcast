@@ -27,6 +27,7 @@ def test_the_caption_block_is_driven_by_the_shared_session(
         rebuild=None,
         cache=None,
         observer=None,
+        report=None,
     ):
         captured.update(
             command=command,
@@ -34,6 +35,7 @@ def test_the_caption_block_is_driven_by_the_shared_session(
             subtitles=subtitles,
             cache=cache,
             observer=observer,
+            report=report,
         )
 
         return 0

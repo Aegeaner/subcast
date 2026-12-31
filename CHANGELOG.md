@@ -158,15 +158,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Playback is driven by mpv's events and resumes reliably.** The player owns
-  one session per playback instead of polling mpv properties on a timer, keeps
-  every event mpv sends rather than only a cache key press, and observes the
-  properties it needs so seeks, pauses and end of file are noticed as they
-  happen. A seek or pause writes the position at once and a retry starts from
-  the latest checkpoint; reaching the end marks the item played and ends the
-  session even under `keep-open=yes`. The terminal caption block is an
-  observer of the same session rather than a second player loop, and a quit
-  asks mpv to leave before terminating or killing it.
+- **Playback is driven by mpv's events, with bounded buffers and reliable
+  resumes.** The player owns one session per playback instead of polling mpv
+  properties on a timer, keeps every event mpv sends rather than only a cache
+  key press, and observes the properties it needs so seeks, pauses, end of file
+  and buffer underruns are noticed as they happen. A seek or pause writes the
+  position at once and a retry starts from the latest checkpoint; reaching the
+  end marks the item played and ends the session even under `keep-open=yes`.
+  Each surface gets a buffer profile sized for sound or picture, local or
+  network, and live or recorded, and a stream that fails with a transient
+  network or signed-URL error is retried once where a missing local file is
+  not. The terminal caption block is an observer of the same session rather
+  than a second player loop. Quality stays fixed for a run: adaptive bitrate
+  switching is rejected and is not planned
+  (`docs/adr/0004-no-adaptive-quality.md`).
 
 - **Modern Python tooling and dependencies.** Runtime and development
   dependencies are updated to their current releases, the minimum Python is

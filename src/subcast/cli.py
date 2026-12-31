@@ -38,7 +38,14 @@ from .media import (
     request_headers,
     sanitize_filename,
 )
-from .player import OSC_VISIBILITY, CacheWork, Positions, play_window, play_with_mpv
+from .player import (
+    OSC_VISIBILITY,
+    CacheWork,
+    Positions,
+    QualityPolicy,
+    play_window,
+    play_with_mpv,
+)
 from .sources import Media, Source, by_name, detect
 from .subtitles import (
     GrowingCaptions,
@@ -1515,9 +1522,9 @@ def play_item(
     streams = (
         None
         if media.cached
-        else meta.streams(
+        else QualityPolicy(args.quality).streams(
             media,
-            None if audio else args.quality,
+            audio_only=audio,
         )
     )
 

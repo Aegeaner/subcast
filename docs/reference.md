@@ -193,8 +193,8 @@ alone, so a stock mpv works.
 | --- | --- |
 | `keep-open`, `keep-open-pause` | Subcast ends the session at end of file and asks mpv to quit, so `keep-open=yes` does not leave the player paused at the credits; the position is dropped either way. |
 | `save-position-on-quit`, `watch-later-*` | The player's own resume, on different keys from subcast's. Subcast passes `--start` at launch and writes its own position file on seeks, pauses and exit. |
-| `cache-pause-initial`, `cache-pause-wait` | How long mpv waits for its buffer to fill before the first frame. |
-| `cache-secs`, `demuxer-hysteresis-secs` | How much is buffered ahead. Deeper buffers ride out a poor connection; shallower ones start sooner. |
+| `cache`, `cache-pause`, `cache-pause-initial`, `cache-pause-wait` | Subcast sets a buffer profile for each playing surface and source, starting without waiting and resuming a stalled stream only after its hysteresis target is reached. |
+| `cache-secs`, `demuxer-readahead-secs`, `demuxer-hysteresis-secs`, `demuxer-max-bytes`, `demuxer-max-back-bytes`, `network-timeout` | The bounds and stall behaviour of the buffer profile: shallower for a broadcast, deeper for a recording, smaller byte limits for sound. |
 | `ytdl`, `ytdl-format` | Subcast sets both for anything it streams, so a global setting applies only to videos you play outside subcast. |
 | `sub-auto`, `term-osd`, `term-status-msg` | Subcast sets these per run, so the terminal block owns the bottom rows. |
 | `sub-font-size` | Subcast asks for its own size on a run with video, because mpv draws those captions and its default is small for them. A run without video draws captions in the terminal's font, where mpv's size means nothing. |

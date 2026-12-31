@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import storage, ytdlp
+from . import meta, storage, ytdlp
 from .background import say
 from .meta import Streams
 from .subtitles import GrowingCaptions, PendingSubtitles
@@ -111,6 +111,286 @@ CACHE_POLL_SECONDS = 0.5
 TERMINAL_AUDIO = "terminal-audio"
 CAPTION_BAR = "captionbar"
 WINDOW = "window"
+
+
+@dataclass(frozen=True)
+class BufferProfile:
+    """
+    How much of a stream mpv keeps ahead, and how it behaves when that
+    runs short.
+
+    Startup waits for nothing: `cache-pause-initial` stays off, so playback
+    begins on the first frames while the buffer fills behind it. A stall
+    then waits for `hysteresis_secs` to accumulate before resuming rather
+    than stuttering on every frame. Byte limits bound what a long item can
+    cost in memory.
+    """
+
+    name: str
+    cache_secs: float
+    readahead_secs: float
+    max_bytes: str
+    back_bytes: str
+    hysteresis_secs: float
+    pause_wait: float
+    network_timeout: float | None = None
+
+    def arguments(self) -> list[str]:
+        arguments = [
+            "--cache=yes",
+            f"--cache-secs={self.cache_secs:g}",
+            f"--demuxer-readahead-secs={self.readahead_secs:g}",
+            f"--demuxer-max-bytes={self.max_bytes}",
+            f"--demuxer-max-back-bytes={self.back_bytes}",
+            "--cache-pause=yes",
+            "--cache-pause-initial=no",
+            f"--cache-pause-wait={self.pause_wait:g}",
+            f"--demuxer-hysteresis-secs={self.hysteresis_secs:g}",
+        ]
+
+        if self.network_timeout is not None:
+            arguments.append(f"--network-timeout={self.network_timeout:g}")
+
+        return arguments
+
+
+AUDIO_LOCAL = BufferProfile(
+    name="audio-local",
+    cache_secs=10,
+    readahead_secs=10,
+    max_bytes="64MiB",
+    back_bytes="16MiB",
+    hysteresis_secs=1,
+    pause_wait=0.5,
+)
+
+AUDIO_NETWORK = BufferProfile(
+    name="audio-network",
+    cache_secs=30,
+    readahead_secs=15,
+    max_bytes="64MiB",
+    back_bytes="16MiB",
+    hysteresis_secs=2,
+    pause_wait=1,
+    network_timeout=30,
+)
+
+AUDIO_LIVE = BufferProfile(
+    name="audio-live",
+    cache_secs=20,
+    readahead_secs=10,
+    max_bytes="64MiB",
+    back_bytes="16MiB",
+    hysteresis_secs=2,
+    pause_wait=1,
+    network_timeout=15,
+)
+
+VIDEO_LOCAL = BufferProfile(
+    name="video-local",
+    cache_secs=10,
+    readahead_secs=10,
+    max_bytes="128MiB",
+    back_bytes="32MiB",
+    hysteresis_secs=2,
+    pause_wait=1,
+)
+
+VIDEO_NETWORK = BufferProfile(
+    name="video-network",
+    cache_secs=60,
+    readahead_secs=30,
+    max_bytes="256MiB",
+    back_bytes="64MiB",
+    hysteresis_secs=3,
+    pause_wait=2,
+    network_timeout=30,
+)
+
+VIDEO_LIVE = BufferProfile(
+    name="video-live",
+    cache_secs=20,
+    readahead_secs=15,
+    max_bytes="128MiB",
+    back_bytes="32MiB",
+    hysteresis_secs=2,
+    pause_wait=1,
+    network_timeout=15,
+)
+
+BUFFER_PROFILES = {
+    AUDIO_LOCAL.name: AUDIO_LOCAL,
+    AUDIO_NETWORK.name: AUDIO_NETWORK,
+    AUDIO_LIVE.name: AUDIO_LIVE,
+    VIDEO_LOCAL.name: VIDEO_LOCAL,
+    VIDEO_NETWORK.name: VIDEO_NETWORK,
+    VIDEO_LIVE.name: VIDEO_LIVE,
+}
+
+
+def is_network(url: str | Path) -> bool:
+    """
+    Whether what plays comes over the network rather than from a file.
+    """
+
+    return str(url).startswith(("http://", "https://"))
+
+
+def buffer_profile(
+    mode: str,
+    url: str | Path,
+    live: bool = False,
+    network: bool | None = None,
+) -> BufferProfile:
+    """
+    The buffer a playback surface needs for this item.
+
+    Live streams keep a shallower window than recordings so the player
+    stays near the live edge, while still holding enough for the captions
+    the broadcast is captioned from. Audio gets smaller byte bounds than
+    video because it carries less per second.
+    """
+
+    if network is None:
+        network = is_network(url)
+
+    kind = "video" if mode == WINDOW else "audio"
+
+    name = f"{kind}-live" if live else f"{kind}-network" if network else f"{kind}-local"
+
+    return BUFFER_PROFILES[name]
+
+
+@dataclass(frozen=True)
+class QualityPolicy:
+    """
+    What picture and sound a run asks for.
+
+    The page-extraction selector keeps the height cap and the protocol
+    filter, which leaves yt-dlp's own ordering to rank codecs at one
+    height - its default order is AV1, VP9, then H.264, the same order
+    `meta.CODEC_SCORES` uses for resolved streams. Audio asks for the best
+    sound, or the cheapest sound-carrying format for a broadcast.
+    """
+
+    quality: int = 1080
+
+    def window_format(self) -> str:
+        """
+        The yt-dlp selector mpv is given for a video page.
+        """
+
+        cap = self.quality
+
+        return (
+            f"bestvideo[height<={cap}][protocol^=https]+bestaudio/"
+            f"bestvideo[height<={cap}]+bestaudio/best"
+        )
+
+    def audio_format(self, live: bool = False) -> str:
+        """
+        The yt-dlp selector mpv is given when only the sound is played.
+        """
+
+        return LIVE_AUDIO_FORMAT if live else "bestaudio/best"
+
+    def streams(
+        self,
+        media,
+        audio_only: bool = False,
+    ) -> Streams | None:
+        """
+        The streams a previous resolve can hand mpv, ranked the same way.
+        """
+
+        return meta.streams(
+            media,
+            None if audio_only else self.quality,
+        )
+
+
+@dataclass
+class PlaybackReport:
+    """
+    What one playback attempt measured, for tuning and tests.
+
+    Nothing here is sent anywhere. The values are what a run can use to
+    compare a buffer policy or a quality choice against another: how long
+    the first frame took, how often playback stopped for its buffer, and
+    what was asked for.
+    """
+
+    profile: str = ""
+    format: str = ""
+    spawned_at: float | None = None
+    connected_at: float | None = None
+    loaded_at: float | None = None
+    playback_at: float | None = None
+    ended_at: float | None = None
+    buffer_count: int = 0
+    buffer_seconds: float = 0.0
+    buffering_since: float | None = None
+    end_reason: str = ""
+    error: str = ""
+
+    def start_attempt(self) -> None:
+        self.spawned_at = time.monotonic()
+        self.connected_at = None
+        self.loaded_at = None
+        self.playback_at = None
+        self.ended_at = None
+        self.buffer_count = 0
+        self.buffer_seconds = 0.0
+        self.buffering_since = None
+        self.end_reason = ""
+        self.error = ""
+
+    def mark_connected(self) -> None:
+        self.connected_at = time.monotonic()
+
+    def mark_loaded(self) -> None:
+        self.loaded_at = time.monotonic()
+
+    def mark_playback(self) -> None:
+        if self.playback_at is None:
+            self.playback_at = time.monotonic()
+
+    def buffering(
+        self,
+        active: bool,
+        now: float | None = None,
+    ) -> None:
+        when = time.monotonic() if now is None else now
+
+        if active and self.buffering_since is None:
+            self.buffering_since = when
+            self.buffer_count += 1
+
+        elif not active and self.buffering_since is not None:
+            self.buffer_seconds += max(when - self.buffering_since, 0.0)
+            self.buffering_since = None
+
+    def mark_ended(self, reason: str) -> None:
+        self.end_reason = reason
+        self.ended_at = time.monotonic()
+
+    @property
+    def time_to_first_play(self) -> float | None:
+        if self.spawned_at is None or self.playback_at is None:
+            return None
+
+        return max(self.playback_at - self.spawned_at, 0.0)
+
+    def summary(self) -> str:
+        first = self.time_to_first_play
+
+        return (
+            f"profile={self.profile} format={self.format} "
+            f"ttff={first if first is not None else 'n/a'} "
+            f"buffers={self.buffer_count} "
+            f"buffered={self.buffer_seconds:.2f}s "
+            f"end={self.end_reason or 'unknown'}"
+        )
 
 
 @dataclass(frozen=True)
@@ -898,6 +1178,7 @@ def run_mpv(
     rebuild: Callable[[], list[str]] | None = None,
     cache: CacheWork | None = None,
     observer=None,
+    report: PlaybackReport | None = None,
 ) -> int:
     """
     Play through mpv, remembering where the item gets to, handing it the
@@ -917,6 +1198,7 @@ def run_mpv(
             subtitles,
             cache,
             observer,
+            report,
         )
 
     def refresh() -> int:
@@ -927,6 +1209,7 @@ def run_mpv(
             subtitles,
             cache,
             observer,
+            report,
         )
 
     return retry_load_error(
@@ -941,11 +1224,15 @@ def _run_once(
     subtitles: PendingSubtitles | None = None,
     cache: CacheWork | None = None,
     observer=None,
+    report: PlaybackReport | None = None,
 ) -> int:
 
     directory = socket_directory()
 
     socket_path = directory / "mpv.sock"
+
+    if report is not None:
+        report.start_attempt()
 
     full = [
         *command,
@@ -963,6 +1250,7 @@ def _run_once(
             subtitles,
             cache,
             observer=observer,
+            report=report,
         )
 
     finally:
@@ -1168,6 +1456,44 @@ class LiveView:
         )
 
 
+# What mpv says when a stream failed in a way another attempt can cure.
+# Anything else - a local file that is not there, a bad option - is not
+# retried, because the same attempt would fail the same way.
+TRANSIENT_ERROR_MARKERS = (
+    "failed to open",
+    "failed to recognize",
+    "http error",
+    "connection",
+    "timed out",
+    "timeout",
+    "network",
+    "ssl",
+    "tls",
+    "unexpected end",
+    "eof",
+    "server",
+    "403",
+    "429",
+    "502",
+    "503",
+    "504",
+)
+
+
+def transient_failure(message: str) -> bool:
+    """
+    Whether a playback failure looks like a stream that another attempt
+    could load.
+    """
+
+    text = message.casefold()
+
+    if not text:
+        return True
+
+    return any(marker in text for marker in TRANSIENT_ERROR_MARKERS)
+
+
 def follow(
     process,
     socket_path: Path,
@@ -1175,6 +1501,7 @@ def follow(
     subtitles: PendingSubtitles | None = None,
     cache: CacheWork | None = None,
     observer=None,
+    report: PlaybackReport | None = None,
 ) -> int:
     """
     Drive one mpv process from its IPC events until it exits or the item
@@ -1200,6 +1527,9 @@ def follow(
 
         return process.wait()
 
+    if report is not None:
+        report.mark_connected()
+
     bind_back(client)
 
     key = CacheKey(client, cache)
@@ -1209,6 +1539,7 @@ def follow(
         "duration",
         "eof-reached",
         "pause",
+        "paused-for-cache",
         "demuxer-cache-time",
     ):
         client.observe(name)
@@ -1228,6 +1559,7 @@ def follow(
     edge: float | None = None
     muted = False
     paused = False
+    buffering = False
 
     seen: set[str] = set()
     finished = False
@@ -1271,6 +1603,9 @@ def follow(
         finished = True
 
         save(eof=eof)
+
+        if report is not None:
+            report.mark_ended("eof" if eof else "end")
 
         if eof:
             ending_status = 0
@@ -1320,6 +1655,13 @@ def follow(
                         if value is not None:
                             position = float(value)
 
+                            if (
+                                report is not None
+                                and report.playback_at is None
+                                and position > 0
+                            ):
+                                report.mark_playback()
+
                             if checkpoint_due and not finished:
                                 save()
                                 checkpoint_due = False
@@ -1341,11 +1683,32 @@ def follow(
                         if not paused:
                             last_saved = now
 
+                    elif name == "paused-for-cache":
+                        buffering = bool(value)
+
+                        if report is not None:
+                            report.buffering(
+                                buffering,
+                                now,
+                            )
+
                     elif name == "demuxer-cache-time":
                         edge = float(value) if value is not None else None
 
                     elif name == "mute":
                         muted = bool(value)
+
+                    continue
+
+                if event.name == "file-loaded":
+                    if report is not None:
+                        report.mark_loaded()
+
+                    continue
+
+                if event.name == "playback-restart":
+                    if report is not None:
+                        report.mark_playback()
 
                     continue
 
@@ -1359,16 +1722,27 @@ def follow(
                         end(eof=True)
 
                     elif event.reason == "error" and not finished:
+                        message = event.error or "mpv could not play that stream"
+
+                        if report is not None:
+                            report.error = message
+
                         finished = True
 
                         save()
 
-                        ending_status = LOAD_ERROR
+                        if report is not None:
+                            report.mark_ended(f"error: {message}")
+
+                        ending_status = LOAD_ERROR if transient_failure(message) else 1
 
                         if process.poll() is None and not quit_requested:
                             quit_requested = True
 
                             client.command("quit")
+
+                    elif report is not None:
+                        report.mark_ended(event.reason or "stop")
 
                     continue
 
@@ -1460,6 +1834,7 @@ def follow(
                 and not finished
                 and position is not None
                 and not paused
+                and not buffering
                 and now - last_saved >= SAVE_SECONDS
                 and position != last_saved_position
             ):
@@ -1487,6 +1862,12 @@ def follow(
         return process.wait()
 
     finally:
+        if report is not None:
+            if report.buffering_since is not None:
+                report.buffering(False)
+
+            report.ended_at = time.monotonic()
+
         if positions is not None and position is not None and not finished:
             positions.update(
                 position,
@@ -1548,6 +1929,30 @@ def streams_message(
     return "    Streams: the audio the captions were timed against"
 
 
+def chosen_format(
+    mode: str,
+    url: str,
+    stream: bool,
+    streams: Streams | None,
+    quality: int,
+    live: bool,
+) -> str:
+    """
+    What the run asked mpv to play, recorded in the playback report.
+    """
+
+    if streams is not None:
+        return "streams resolved by subcast"
+
+    if mode == WINDOW:
+        return QualityPolicy(quality).window_format()
+
+    if stream:
+        return QualityPolicy(quality).audio_format(live)
+
+    return "stream URL" if is_network(url) else "local file"
+
+
 def playback_arguments(
     mode: str,
     *,
@@ -1570,9 +1975,11 @@ def playback_arguments(
     The differences between the surfaces are listed here and nowhere
     else: whether a window is drawn, how captions are printed, and whether
     a terminal block owns the screen. The options every surface needs -
-    title, format selection, credentials, chapters and the target - are
-    shared.
+    buffer bounds, title, format selection, credentials, chapters and the
+    target - are shared.
     """
+
+    policy = QualityPolicy(quality)
 
     arguments = [mpv]
 
@@ -1624,8 +2031,14 @@ def playback_arguments(
         # terminal's subtitles with it.
         arguments.append("--msg-level=cplayer=warn")
 
-    if mode != WINDOW:
-        arguments.append("--cache=yes")
+    profile = buffer_profile(
+        mode,
+        url,
+        live=live,
+        network=(streams is not None or is_network(url)),
+    )
+
+    arguments.extend(profile.arguments())
 
     if title is not None:
         # What mpv would otherwise call the item is the URL it was
@@ -1634,19 +2047,14 @@ def playback_arguments(
 
     if streams is None:
         if mode == WINDOW:
-            arguments.append(
-                f"--ytdl-format=bestvideo[height<={quality}]"
-                f"[protocol^=https]+bestaudio/"
-                f"bestvideo[height<={quality}]+bestaudio/"
-                f"best"
-            )
+            arguments.append(f"--ytdl-format={policy.window_format()}")
 
         if stream:
             arguments.append("--ytdl=yes")
 
             if mode != WINDOW:
                 arguments.append(
-                    f"--ytdl-format={LIVE_AUDIO_FORMAT if live else 'bestaudio/best'}",
+                    f"--ytdl-format={policy.audio_format(live)}",
                 )
 
             arguments.extend(ytdlp.mpv_arguments())
@@ -1709,6 +2117,7 @@ def play_with_mpv(
     reloading: bool = False,
     title: str | None = None,
     cache: CacheWork | None = None,
+    report: PlaybackReport | None = None,
 ) -> int:
     """
     Play audio through mpv's own terminal output.
@@ -1781,12 +2190,29 @@ def play_with_mpv(
 
         return command_for(None)
 
+    if report is not None:
+        report.profile = buffer_profile(
+            TERMINAL_AUDIO,
+            url,
+            live=live,
+            network=(streams is not None or is_network(url)),
+        ).name
+        report.format = chosen_format(
+            TERMINAL_AUDIO,
+            url,
+            stream,
+            streams,
+            1080,
+            live,
+        )
+
     return run_mpv(
         command_for(streams),
         positions,
         subtitles,
         rebuild=(rebuild if streams is not None else None),
         cache=cache,
+        report=report,
     )
 
 
@@ -1804,6 +2230,7 @@ def play_window(
     title: str | None = None,
     osc: str = OSC_VISIBILITY,
     cache: CacheWork | None = None,
+    report: PlaybackReport | None = None,
 ) -> int:
     """
     Play video in an mpv window, with the subtitles we produced.
@@ -1880,10 +2307,27 @@ def play_window(
 
         return command_for(None)
 
+    if report is not None:
+        report.profile = buffer_profile(
+            WINDOW,
+            url,
+            live=live,
+            network=(streams is not None or is_network(url)),
+        ).name
+        report.format = chosen_format(
+            WINDOW,
+            url,
+            stream,
+            streams,
+            quality,
+            live,
+        )
+
     return run_mpv(
         command_for(streams),
         positions,
         subtitles,
         rebuild=(rebuild if streams is not None else None),
         cache=cache,
+        report=report,
     )

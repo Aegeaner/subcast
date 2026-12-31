@@ -756,6 +756,176 @@ def test_reaching_the_end_marks_it_played_and_quits(monkeypatch, tmp_path):
     assert ("quit",) in client.commands
 
 
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        ("HTTP error 403", player.LOAD_ERROR),
+        ("No such file or directory", 1),
+    ],
+)
+def test_a_failed_stream_is_classified_for_retry(
+    monkeypatch,
+    tmp_path,
+    error,
+    status,
+):
+    """
+    A network or signed-URL failure is worth another attempt; a local file
+    that is not there is not. The position heard before the failure is
+    kept for the retry.
+    """
+
+    client = SessionMpv(
+        events=[
+            prop("time-pos", 10.0),
+            player.MpvEvent(
+                name="end-file",
+                reason="error",
+                error=error,
+            ),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    positions = player.Positions(tmp_path / "abc123")
+
+    assert (
+        player.follow(
+            Running(looks=5),
+            tmp_path / "mpv.sock",
+            positions,
+        )
+        == status
+    )
+    assert positions.start == 10.0
+    assert ("quit",) in client.commands
+
+
+def test_the_report_records_first_play_and_buffering(monkeypatch, tmp_path):
+    report = player.PlaybackReport(
+        profile="audio-network",
+        format="bestaudio",
+    )
+    report.start_attempt()
+
+    client = SessionMpv(
+        events=[
+            player.MpvEvent(name="file-loaded"),
+            player.MpvEvent(name="playback-restart"),
+            prop("time-pos", 1.0),
+            prop("paused-for-cache", True),
+            prop("paused-for-cache", False),
+            prop("eof-reached", True),
+        ]
+    )
+    monkeypatch.setattr(player, "connect", lambda path: client)
+
+    player.follow(
+        Running(looks=5),
+        tmp_path / "mpv.sock",
+        None,
+        report=report,
+    )
+
+    assert report.loaded_at is not None
+    assert report.playback_at is not None
+    assert report.time_to_first_play is not None
+    assert report.time_to_first_play >= 0.0
+    assert report.buffer_count == 1
+    assert report.buffer_seconds >= 0.0
+    assert report.end_reason == "eof"
+    assert "profile=audio-network" in report.summary()
+
+
+def test_buffer_policy_matches_each_surface_and_source():
+    assert (
+        player.buffer_profile(
+            player.TERMINAL_AUDIO,
+            "https://example.test/audio.mp3",
+        ).name
+        == "audio-network"
+    )
+    assert (
+        player.buffer_profile(
+            player.TERMINAL_AUDIO,
+            "/tmp/audio.mp3",
+        ).name
+        == "audio-local"
+    )
+    assert (
+        player.buffer_profile(
+            player.WINDOW,
+            "https://example.test/watch",
+            live=True,
+        ).name
+        == "video-live"
+    )
+
+    network = player.buffer_profile(
+        player.WINDOW,
+        "https://example.test/watch",
+    ).arguments()
+
+    assert "--cache=yes" in network
+    assert "--cache-pause-initial=no" in network
+    assert "--demuxer-max-bytes=256MiB" in network
+    assert "--network-timeout=30" in network
+
+    live = player.buffer_profile(
+        player.WINDOW,
+        "https://example.test/live",
+        live=True,
+    ).arguments()
+
+    assert "--cache-secs=20" in live
+    assert "--network-timeout=15" in live
+
+    local = player.buffer_profile(
+        player.TERMINAL_AUDIO,
+        "/tmp/audio.mp3",
+    ).arguments()
+
+    assert not any(argument.startswith("--network-timeout") for argument in local)
+
+
+def test_the_window_command_carries_its_buffer_profile(monkeypatch):
+    monkeypatch.setattr(player, "mpv_path", lambda: "mpv")
+
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        player,
+        "run_mpv",
+        lambda command, *args, **kwargs: commands.append(command) or 0,
+    )
+
+    player.play_window("https://example.test/watch")
+
+    command = commands[0]
+
+    assert "--cache=yes" in command
+    assert "--cache-pause-initial=no" in command
+    assert "--demuxer-max-bytes=256MiB" in command
+    assert "--network-timeout=30" in command
+
+    player.play_window("https://example.test/watch", live=True)
+
+    live = commands[1]
+
+    assert "--cache-secs=20" in live
+    assert "--network-timeout=15" in live
+
+
+def test_quality_policy_selects_the_window_and_audio_formats():
+    policy = player.QualityPolicy(720)
+
+    assert policy.window_format() == (
+        "bestvideo[height<=720][protocol^=https]+bestaudio/"
+        "bestvideo[height<=720]+bestaudio/best"
+    )
+    assert policy.audio_format() == "bestaudio/best"
+    assert policy.audio_format(live=True) == player.LIVE_AUDIO_FORMAT
+
+
 def test_a_retry_starts_from_the_latest_checkpoint(tmp_path):
     positions = player.Positions(tmp_path / "abc123")
 

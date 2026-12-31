@@ -23,7 +23,11 @@ from .player import (
     CAPTION_BAR,
     OSC_VISIBILITY,
     CacheWork,
+    PlaybackReport,
     Positions,
+    buffer_profile,
+    chosen_format,
+    is_network,
     mpv_path,
     playback_arguments,
     run_mpv,
@@ -677,6 +681,7 @@ def play(
     streams=None,
     reloading: bool = False,
     title: str | None = None,
+    report: PlaybackReport | None = None,
 ) -> int:
     """
     Play url through mpv with our own caption block. Returns mpv's exit
@@ -730,10 +735,27 @@ def play(
         subtitles=subtitles,
     )
 
+    if report is not None:
+        report.profile = buffer_profile(
+            CAPTION_BAR,
+            url,
+            live=live,
+            network=(streams is not None or is_network(url)),
+        ).name
+        report.format = chosen_format(
+            CAPTION_BAR,
+            str(url),
+            stream,
+            streams,
+            1080,
+            live,
+        )
+
     return run_mpv(
         command,
         positions,
         subtitles,
         cache=cache,
         observer=CaptionBlock(scale),
+        report=report,
     )
