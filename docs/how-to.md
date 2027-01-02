@@ -336,11 +336,13 @@ starting it twice.
 
 ## Play a cached episode
 
-In the shell, `/cached` opens the cached episodes from every source that are
-still inside the cache lifetime, with the show, publish date and play state of
-each. Move with the up and down arrow keys or `j` and `k`, press Enter to play
-the highlighted episode, press `d` to hide a played episode from the cached
-list, and press `q` or Escape to stop without playing anything.
+In the shell, `/cached` opens the episodes you kept with `d` from every source
+that are still inside the cache lifetime, with the show, publish date and play
+state of each. Audio and a transcript cached while an item played do not put
+it in this list: only the `d` action does. Move with the up and down arrow keys
+or `j` and `k`, press Enter to play the highlighted episode, press `d` to hide
+a played episode from the cached list, and press `q` or Escape to stop without
+playing anything.
 
 An episode played to the end is marked `played`; one left partway shows the
 position it resumes from. Both are dimmed so an unplayed episode is easy to

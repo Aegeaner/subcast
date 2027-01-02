@@ -2,10 +2,11 @@
 
 A cached item is the audio and transcript a run kept for it, plus the
 metadata that says what it is: its title, the show or programme it belongs
-to, and the date its feed published it when a feed states one. Retention
-measures an item's lifetime by the newest file it left, so an entry that is
-still here and has not reached the retention cutoff is one that the next
-run would not drop.
+to, and the date its feed published it when a feed states one. The list shows
+the items the user asked to keep with `d` (`cached.keep`), not the audio and
+transcript a captioned playback leaves behind. Retention measures an item's
+lifetime by the newest file it left, so an entry that is still here and has
+not reached the retention cutoff is one that the next run would not drop.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from .captionbar import clock
 from .media import find_cached_audio
 from .sources import Media, Segment
 from .srt import read_cues
+from .subtitles import cache_stem
 
 PROMPT = "Play which? [number, Enter to stop] "
 
@@ -171,12 +173,14 @@ def entries(
     days: float | None = None,
 ) -> list[Entry]:
     """
-    The cached items whose cache lifetime has not expired, newest first.
+    The items the user kept with `d` whose cache lifetime has not expired,
+    newest first.
 
-    Every source the cache knows is looked at, so an episode kept with `d`
-    is listed whatever source it came from. An item counts as cached when
-    its transcript is on disk, because that is the file a replay reuses;
-    its metadata is what names the show and the publish date.
+    Every source the cache knows is looked at, so an item kept with `d` is
+    listed whatever source it came from. An item counts as kept when its
+    transcript is on disk and it carries the kept marker: broadcast and
+    playback leave audio and a transcript behind too, and that passive
+    cache is not an ask to keep the item.
     """
 
     oldest = retention.cutoff(days)
@@ -201,6 +205,9 @@ def entries(
                 continue
 
             if not _has_transcript(key, files):
+                continue
+
+            if not _kept(key, files):
                 continue
 
             if _hidden(key, files):
@@ -308,6 +315,38 @@ def _hidden(
     wanted = f"{key}{config.HIDDEN_SUFFIX}"
 
     return any(path.name == wanted for path in files)
+
+
+def _kept(
+    key: str,
+    files: list[Path],
+) -> bool:
+    """
+    Whether the user asked for this item with `d`.
+    """
+
+    wanted = f"{key}{config.KEPT_SUFFIX}"
+
+    return any(path.name == wanted for path in files)
+
+
+def keep(
+    media: Media,
+) -> None:
+    """
+    Mark an item as one the user asked to keep with `d`, so `/cached`
+    lists it.
+
+    Playback with captions leaves an item's audio and transcript in the
+    cache just the same, and that is not an ask to keep it: only the
+    marker this writes says the item was chosen.
+    """
+
+    stem = cache_stem(media)
+
+    target = stem.parent / f"{stem.name}{config.KEPT_SUFFIX}"
+
+    storage.write_text(target, "")
 
 
 def _has_transcript(

@@ -26,6 +26,7 @@ for that work (`leave`), because the thread goes with the process.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import shutil
 import sys
 import textwrap
@@ -46,6 +47,68 @@ except ImportError:  # pragma: no cover - no line editor to complete with
     readline = None
 
 PROMPT = "subcast> "
+
+# What readline's line length is cached as: `_UNSET` until looked for, then
+# the integer variable or None when this platform's editor does not expose it.
+_UNSET = object()
+_RL_END: object = _UNSET
+_RL_LIBRARY = None
+
+
+def _readline_end():
+    """
+    GNU readline's line length, or None when there is no such variable.
+
+    Kept alive so the loaded library stays loaded for the variable's
+    lifetime.
+    """
+
+    global _RL_END, _RL_LIBRARY
+
+    if _RL_END is _UNSET:
+        _RL_END = None
+
+        for name in ("libreadline.so.8", "libreadline.so"):
+            try:
+                library = ctypes.CDLL(name)
+                end = ctypes.c_int.in_dll(library, "rl_end")
+
+            except (OSError, ValueError):
+                continue
+
+            _RL_LIBRARY = library
+            _RL_END = end
+
+            break
+
+    return _RL_END
+
+
+def line_under_edit() -> bool:
+    """
+    Whether the prompt's line may hold what the user is typing.
+
+    The prompt asks this from a thread of its own while the main thread is
+    inside readline, so it must not call `readline.get_line_buffer()`:
+    that decodes readline's C line buffer with `mbstowcs` while readline is
+    rewriting it, and glibc aborts on the partial string it catches
+    (`mbsrtowcs_l.c` assertion). Readline's line length is a plain integer
+    read, which answers the same question without touching the string.
+
+    A platform with no readline, or no line length to read, cannot say what
+    is on the line, so it leaves the prompt alone.
+    """
+
+    if readline is None:
+        return True
+
+    end = _readline_end()
+
+    if end is None:
+        return True
+
+    return end.value > 0
+
 
 # How often the prompt looks for a line the cache work has to say. Short
 # enough that a completion lands while the user is still looking at it, long
@@ -287,7 +350,7 @@ class Keeper(threading.Thread):
     def run(self) -> None:
 
         while not self._stopping.wait(NOTICE_SECONDS):
-            if readline is None or readline.get_line_buffer():
+            if line_under_edit():
                 continue
 
             lines = self._jobs.take_notes()
@@ -413,7 +476,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "/cached": Command(
         "",
-        "List cached items, and play or delete one you choose.",
+        "List items kept with d, and play or hide one you choose.",
         lambda argument: ["--cached"],
     ),
     "/tasks": Command(

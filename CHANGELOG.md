@@ -25,11 +25,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restart. (`player.lower_quality`, `player.follow`, `player.play_window`,
   `cli.play_item`)
 
-- **`/cached` lists and plays cached episodes.** The shell command lists
-  cached episodes from every source whose cache lifetime has not expired,
-  names the show and publish date of each when known, and lets you choose one
-  with the arrow keys or `j`/`k`, playing it from its cached audio and
-  subtitles with the saved position resumed, without resolving the source
+- **`/cached` lists and plays the episodes kept with `d`.** The shell command
+  lists items kept with `d` from every source whose cache lifetime has not
+  expired, names the show and publish date of each when known, and lets you
+  choose one with the arrow keys or `j`/`k`, playing it from its cached audio
+  and subtitles with the saved position resumed, without resolving the source
   again and keeping the segments a previous run placed. An episode played to
   the end is marked `played`, and one left partway shows the position it
   resumes from. A cache that predates recorded show metadata is named through
@@ -209,6 +209,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   terminal's font, not mpv's.
 
 ### Fixed
+
+- **The shell prompt no longer aborts while a caching note lands.** The prompt's
+  note writer asked readline for the line being typed from a background thread,
+  which decodes readline's C buffer while readline is rewriting it; glibc
+  aborted on the partial string (`mbsrtowcs_l.c` assertion). The prompt now
+  checks readline's line length, a plain integer read, before drawing over it.
 
 - **`/cached` no longer waits on the network.** Listing cached items read the
   source of an old cache's missing show through its listing URL, so a slow or

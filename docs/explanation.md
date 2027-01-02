@@ -472,12 +472,16 @@ already there, and a command cannot drift away from them
 (`shell.feed_arguments`). `/cached` is `--cached` by the same rule: the cache
 records each podcast episode's show and publish date, and the listing leaves
 out anything retention would drop, so every entry it offers is one the cache
-still holds and can play under its own key (`cached.entries`). Pressing `d`
-there hides a played item from that list without deleting its cached audio or
-transcript: `/feed` still marks it cached, and retention still owns the files
-(`cached.hide`). `/tasks` is the shell's own view of the cache queue: it shows
-the running task's latest progress and the tasks waiting behind it, and the
-queue itself still runs one task at a time (`caching.Caching.snapshot`).
+still holds and can play under its own key (`cached.entries`). It lists the
+items kept with `d` - `cached.keep` writes a marker at the end of
+`cli.cache_item` - because both actions that play an item and the `d` key
+leave audio and a transcript in the cache, and only the latter is a request
+to keep it. Pressing `d` there hides a played item from that list without
+deleting its cached audio or transcript: `/feed` still marks it cached, and
+retention still owns the files (`cached.hide`). `/tasks` is the shell's own
+view of the cache queue: it shows the running task's latest progress and the
+tasks waiting behind it, and the queue itself still runs one task at a time
+(`caching.Caching.snapshot`).
 
 The shell is always the append-only line prompt, on a terminal and in a pipe
 alike: the help, the commands and their output stay in one scrollback, and the

@@ -27,7 +27,7 @@ in the terminal's scrollback.
 | --- | --- |
 | `/list` | The saved feeds with the source each is read by: `--feeds`. |
 | `/feed [<name or number>]` | Open a feed and choose what to play: `--feed <name> --pick --subs`. With no name, `morning`, the feed a run with no URL opens. |
-| `/cached` | List the cached episodes from every source still inside their cache lifetime, with their show, publish date, title and play state, and choose one with the arrow keys: `--cached`. The list is read from local cache files and makes no network request; an older cache is named through its kept listing. Press `d` on a played episode to hide it from this list; its cached files stay until the cache lifetime drops them. |
+| `/cached` | List the items you kept with `d` from every source still inside their cache lifetime, with their show, publish date, title and play state, and choose one with the arrow keys: `--cached`. Items only cached while they played are not listed. The list is read from local cache files and makes no network request; an older cache is named through its kept listing. Press `d` on a played episode to hide it from this list; its cached files stay until the cache lifetime drops them. |
 | `/tasks` | Show the caching queue: how many tasks are running or queued, the active caching worker thread, and the running task's latest progress. On a terminal the screen updates live until `q` or Escape; in a pipe it prints one snapshot. The queue runs one task at a time, and the item being played is not part of it. |
 | `/add <alias> <url>` | Keep a feed under an alias: `--add-feed --name <alias> <url>`. A name that already means another URL is refused. |
 | `/remove <alias>` | Forget a feed: `--remove-feed <alias>`. |
@@ -65,7 +65,7 @@ shell.
 | `--search QUERY` | Search YouTube instead of taking a URL. |
 | `--feed NAME` | Open a saved feed, by name or by its number in `--feeds`. With no URL, the feed called `morning` is the one opened. |
 | `--feeds` | List the saved feeds with the source each is read by, then stop. |
-| `--cached` | List the cached episodes from every source whose cache lifetime has not expired, with their show, publish date, title and play state, and choose one with the arrow keys. The list is read from local cache files and makes no network request. The episode plays from the cache under the same key, so its saved position resumes, and an episode played to the end is marked played. Press `d` on an episode played to the end or left partway to hide it from this list; its cached files stay until the cache lifetime drops them, and an unplayed episode is kept. |
+| `--cached` | List the items you kept with `d` from every source whose cache lifetime has not expired, with their show, publish date, title and play state, and choose one with the arrow keys. Items only cached while they played are not listed. The list is read from local cache files and makes no network request. The episode plays from the cache under the same key, so its saved position resumes, and an episode played to the end is marked played. Press `d` on an episode played to the end or left partway to hide it from this list; its cached files stay until the cache lifetime drops them, and an unplayed episode is kept. |
 | `--add-feed` | Save the URL as a feed: a YouTube playlist or channel, an RTÉ programme, a BBC Audio programme, category or schedule, a Bloomberg podcast series, an Acast show page or a publisher's page it serves, or any podcast feed. Named by `--name`, or after the listing. A name that already means another URL is refused. |
 | `--name NAME` | The name `--add-feed` saves the feed under, which is the alias `--feed` asks for it by. |
 | `--remove-feed NAME` | Forget the feed called `NAME`. |
@@ -120,6 +120,7 @@ Apple Podcasts show.
 | Signed stream URLs | reused until 10 minutes before they expire |
 | `<id>.srt`, `<id>.segments.json`, `<id>.chapters.txt` | rendered from the transcript on every run |
 | `<id>.live.srt` | written while a broadcast airs, and left behind afterwards |
+| `<id>.kept` | marks an item kept with `d` for `/cached`; dropped with the item's other files |
 | `<id>.hidden` | marks an item hidden from `/cached`; dropped with the item's other files |
 | An item's cached files | dropped together by the next run once the newest of them is more than 7 days old |
 

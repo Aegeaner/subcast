@@ -98,7 +98,7 @@ subcast https://youtu.be/<id> --cookies ~/youtube-cookies.txt
 **Open the command shell.** Run subcast with no arguments and it opens the
 command shell. `/list` prints your saved feeds with the source each is read by,
 `/feed` opens one, `/add` keeps a feed, `/remove` forgets one, `/cached` lists
-the episodes in the cache that are still inside their lifetime and
+the episodes you kept with `d` that are still inside their lifetime and
 plays the one you choose, `/tasks` shows how many caching tasks are running or
 queued and their progress, `/help` explains a command, and `/quit` leaves.
 Each command is the options it means, so `/feed c4` is `subcast --feed c4
@@ -227,8 +227,10 @@ the cache are marked `✓`. Any work still going when you leave the command
 finishes in the background.
 
 **Play a cached episode.** Run `/cached` in the shell, or `subcast --cached`.
-The list comes from local cache files, without a network request, and names
-each cached episode's show, publish date and title when the cache knows them.
+The list holds the items you kept with `d`, not items that were only cached
+while they played. It comes from local cache files, without a network request,
+and names each cached episode's show, publish date and title when the cache
+knows them.
 It marks the ones already played or left partway, and plays the episode you
 choose with the arrow keys from its cached audio and subtitles, resuming where
 you left it.

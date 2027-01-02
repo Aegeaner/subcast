@@ -57,6 +57,11 @@ def episode(
         encoding="utf-8",
     )
 
+    (directory / f"{key}{config.KEPT_SUFFIX}").write_text(
+        "",
+        encoding="utf-8",
+    )
+
     audio = directory / f"{key}.mp3"
 
     audio.write_bytes(b"audio")
@@ -130,6 +135,46 @@ def test_an_item_past_its_cache_lifetime_is_not_listed(
     )
 
     assert [entry.key for entry in cached.entries()] == ["fresh"]
+
+
+def test_an_item_only_cached_while_playing_is_not_listed(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """
+    Playback leaves an item's audio and transcript in the cache just as
+    `d` does, but `/cached` lists what was asked for with `d`: the marker
+    is what makes an item an entry.
+    """
+
+    cache = in_cache(monkeypatch, tmp_path)
+
+    episode(
+        cache,
+        "podcast",
+        "played",
+        "Played through",
+    )
+
+    marker = cache / "podcast" / f"played{config.KEPT_SUFFIX}"
+
+    marker.unlink()
+
+    assert cached.entries() == []
+
+    cached.keep(
+        Media(
+            source="podcast",
+            key="played",
+            title="Played through",
+            url="",
+            kind="audio",
+            stream=False,
+        )
+    )
+
+    assert marker.exists()
+    assert [entry.key for entry in cached.entries()] == ["played"]
 
 
 def test_cached_items_from_every_known_source_are_listed(
@@ -223,6 +268,10 @@ def test_a_kept_listing_names_a_cache_that_predates_metadata(
 
     (directory / "clip.cues.json").write_text(
         "[]",
+        encoding="utf-8",
+    )
+    (directory / f"clip{config.KEPT_SUFFIX}").write_text(
+        "",
         encoding="utf-8",
     )
 
@@ -512,6 +561,7 @@ def test_an_old_cache_names_its_show_from_the_listing_without_network(
     directory = cache / "acast"
     directory.mkdir(parents=True)
     (directory / "clip.cues.json").write_text("[]", encoding="utf-8")
+    (directory / f"clip{config.KEPT_SUFFIX}").write_text("", encoding="utf-8")
 
     listing.save(
         "acast",
@@ -612,6 +662,7 @@ def test_a_listing_url_slug_names_a_show_when_the_listing_cannot_be_read(
     directory = cache / "apple"
     directory.mkdir(parents=True)
     (directory / "clip.cues.json").write_text("[]", encoding="utf-8")
+    (directory / f"clip{config.KEPT_SUFFIX}").write_text("", encoding="utf-8")
 
     listing.save(
         "apple",

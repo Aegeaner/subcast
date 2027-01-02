@@ -634,9 +634,10 @@ def test_the_window_is_told_what_the_controller_does(
 def test_caching_an_item_says_what_landed(monkeypatch, tmp_path, capsys):
     """
     The two lines a caching answers with: the file the cache holds, and the
-    subtitles made from it.
+    subtitles made from it. The item is marked as one `/cached` lists.
     """
 
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(
         cli,
         "cache_stem",
@@ -659,6 +660,7 @@ def test_caching_an_item_says_what_landed(monkeypatch, tmp_path, capsys):
 
     assert f"Cached: {tmp_path / 'abc.mp3'}" in printed
     assert f"Subtitles ready: {PREPARED.srt_path}" in printed
+    assert (tmp_path / "youtube" / "abc.kept").exists()
 
 
 def test_a_broadcast_is_not_cached(capsys):
@@ -1775,6 +1777,7 @@ def test_cached_plays_the_chosen_item_and_resumes_its_position(
     cache.mkdir(parents=True)
 
     (cache / "clip-1.cues.json").write_text("[]", encoding="utf-8")
+    (cache / "clip-1.kept").write_text("", encoding="utf-8")
     (cache / "clip-1.mp3").write_bytes(b"audio")
     (cache / "clip-1.position").write_text("754.0\n", encoding="utf-8")
 
@@ -1856,6 +1859,7 @@ def test_a_cached_item_plays_its_own_audio_and_segments_without_resolving(
     cues = cache / "clip-1.cues.json"
 
     cues.write_text("[]", encoding="utf-8")
+    (cache / "clip-1.kept").write_text("", encoding="utf-8")
     (cache / "clip-1.mp3").write_bytes(b"audio")
     (cache / "clip-1.segments.json").write_text(
         json.dumps(

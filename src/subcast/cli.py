@@ -173,8 +173,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--cached",
         action="store_true",
         help=(
-            "List cached items whose cache lifetime has not expired, and "
-            "play or hide one you choose."
+            "List items kept with `d` whose cache lifetime has not expired, "
+            "and play or hide one you choose."
         ),
     )
 
@@ -943,6 +943,8 @@ def cache_item(
         args.whisper_device,
         args.subs_from,
     )
+
+    cached.keep(media)
 
     say(f"    Subtitles ready: {prepared.srt_path}")
 

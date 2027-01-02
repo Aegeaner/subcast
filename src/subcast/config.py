@@ -78,6 +78,10 @@ _SAFE_CACHE_KEY = re.compile(r"^[A-Za-z0-9._-]+$")
 # list without deleting its audio or transcript. It is grouped with the
 # item by retention, so it goes when the item's lifetime ends.
 HIDDEN_SUFFIX = ".hidden"
+# A marker beside an item's files that lists it in `/cached`: the item was
+# asked for with `d`, rather than only cached while it played. It is grouped
+# with the item by retention, so it goes when the item's lifetime ends.
+KEPT_SUFFIX = ".kept"
 MAX_CACHE_KEY = 160
 CACHE_KEY_DIGEST = 12
 
